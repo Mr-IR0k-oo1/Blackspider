@@ -1,0 +1,107 @@
+# =============================================================
+# BlackSpider — repository hygiene rules
+# Policy: NEVER commit generated telemetry, raw honeypot logs,
+# ML model binaries, Python caches, Docker artifacts, secrets,
+# local environment files, or temporary files.
+# =============================================================
+
+# ---------------------------- OS ----------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------- Editors / IDEs ----------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.orig
+*.rej
+*.bak
+
+# --------------------------- Python --------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+ENV/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.tox/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# ------------------- Secrets / credentials -------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+id_rsa*
+id_ed25519*
+*.jks
+*.keystore
+secrets/
+
+# ------------------ Local environment files ------------------
+docker-compose.override.yml
+.env.local
+*.local
+.phpunit.result.cache
+
+# ----------------- Temporary / scratch files -----------------
+*.tmp
+*.temp
+*.*~
+*.log.tmp
+trace.log
+*trace*.log
+*.out
+*.err
+
+# ----------- Raw honeypot / container telemetry --------------
+# Bind-mount output of the comm-agent (clean + ML datasets)
+agent_output/
+# Raw logs if the honeypot ever runs outside Docker
+honeypot/logs/
+
+# ------------------- Generated telemetry ---------------------
+# Intent pipeline JSONL outputs
+comm_agent/intent_output_log.jsonl
+comm_agent/intent_full_output.jsonl
+# Ad-hoc manual test input
+comm_agent/live_commands.txt
+
+# ---------------- ML binaries / large assets -----------------
+# Runtime assets currently expected inside the comm-agent build
+# context (paths are hard-coded, see comm_agent/config.py).
+# Source-of-truth copies live under artifacts/ instead.
+comm_agent/models/
+comm_agent/trained_models/
+comm_agent/data/
+
+# --------------- artifacts/ staging directory ----------------
+# Large runtime/model assets live here but are never committed.
+# Directory skeletons are preserved via .gitkeep / README.
+artifacts/models/*
+artifacts/trained_models/*
+artifacts/data/*
+artifacts/raw/*
+!artifacts/models/.gitkeep
+!artifacts/trained_models/.gitkeep
+!artifacts/data/.gitkeep
+!artifacts/raw/.gitkeep

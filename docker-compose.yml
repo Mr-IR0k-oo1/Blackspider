@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+
+  honeypot:
+    build: ./honeypot
+    container_name: honeypot
+    ports:
+      - "2222:22"
+    cap_add:
+      - SYS_PTRACE
+    networks:
+      - honeynet
+    volumes:
+      - honeypot_logs:/honeypot/logs
+    mem_limit: 512m
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  comm-agent:
+    build: ./comm_agent
+    container_name: comm-agent
+    depends_on:
+      - honeypot
+    networks:
+      - honeynet
+    volumes:
+      - honeypot_logs:/honeypot/logs:ro
+      - ./agent_output:/agent/output
+    mem_limit: 2g
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  honeynet:
+    driver: bridge
+
+volumes:
+  honeypot_logs:
