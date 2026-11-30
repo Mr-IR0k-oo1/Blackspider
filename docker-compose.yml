@@ -1,10 +1,12 @@
-version: "3.9"
-
 services:
 
   honeypot:
-    build: ./honeypot
+    build:
+      context: .
+      dockerfile: honeypot/Dockerfile
     container_name: honeypot
+    # What the attacker sees in the prompt and in `hostname`.
+    hostname: web-prod-01
     ports:
       - "2222:22"
     cap_add:
@@ -13,6 +15,7 @@ services:
       - honeynet
     volumes:
       - honeypot_logs:/honeypot/logs
+      - honeypot_hostkeys:/var/lib/ssh-hostkeys
     mem_limit: 512m
     pids_limit: 100
     security_opt:
@@ -25,16 +28,17 @@ services:
         max-file: "3"
 
   comm-agent:
-    build: ./comm_agent
+    build: .
     container_name: comm-agent
     depends_on:
       - honeypot
-    networks:
-      - honeynet
+    # The agent only reads and writes files; no network means nothing in the
+    # honeypot can reach it, and it can reach nothing.
+    network_mode: none
     volumes:
       - honeypot_logs:/honeypot/logs:ro
       - ./agent_output:/agent/output
-    mem_limit: 2g
+    mem_limit: 1g
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -50,3 +54,4 @@ networks:
 
 volumes:
   honeypot_logs:
+  honeypot_hostkeys:

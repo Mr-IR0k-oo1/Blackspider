@@ -1,0 +1,9 @@
+{
+  "version": "1.19.0",
+  "covered": [
+    "bash",
+    "docker",
+    "python"
+  ],
+  "updated": 1795883064.8623526
+}

@@ -1,0 +1,13 @@
+# Build context hygiene. Do NOT exclude assets/ — the image needs it.
+.git
+.gitignore
+target/
+honeypot/
+agent_output/
+*.md
+LICENSE
+.clawness/
+*.swp
+*~
+.DS_Store
+.env

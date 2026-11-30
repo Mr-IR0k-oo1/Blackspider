@@ -1,0 +1,44 @@
+[package]
+name = "blackspider"
+version = "0.1.0"
+edition = "2024"
+description = "SSH honeypot telemetry: fake shell, log cleaner and MITRE ATT&CK intent pipeline"
+license = "MIT"
+publish = false
+
+# The ML stack (candle, tokenizers) is only needed by the agent. The honeypot
+# image builds `fake-shell` with --no-default-features to skip it.
+[features]
+default = ["agent"]
+agent = ["dep:candle-core", "dep:candle-nn", "dep:candle-transformers", "dep:tokenizers"]
+
+[[bin]]
+name = "blackspider"
+path = "src/main.rs"
+required-features = ["agent"]
+
+[[bin]]
+name = "fake-shell"
+path = "src/bin/fake_shell.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+candle-core = { version = "0.11.1", optional = true }
+candle-nn = { version = "0.11.1", optional = true }
+candle-transformers = { version = "0.11.1", optional = true }
+chrono = "0.4.45"
+indexmap = { version = "2.14.2", features = ["serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"], optional = true }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[target."cfg(unix)".dependencies]
+signal-hook = "0.4.6"

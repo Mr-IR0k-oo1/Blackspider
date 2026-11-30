@@ -1,358 +1,235 @@
-# BlackSpder
+# BlackSpider
 
+BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It records what attackers type, captures the system calls behind each command, and predicts each command's MITRE ATT&CK tactic. The tactic is the attacker's goal, such as Discovery or Privilege Escalation.
 
----
+> ⚠️ **For research and defensive experimentation only.** The honeypot runs attacker commands for real. Run it only in an isolated VM with outbound traffic restricted. Never expose it on a personal or production network.
 
-# Modular SSH Honeypot with Telemetry Extraction Pipeline
+## What it produces
 
-## Overview
+| File (in `agent_output/`) | Contents |
+|---|---|
+| `clean_commands.log` | One executed command per line. Base64 and hex payloads are decoded. |
+| `clean_events.jsonl` | The same commands with timestamp, session id, source IP and the typed form when decoding changed it |
+| `clean_syscalls.log` | Raw `strace` output for every command |
+| `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
+| `intent_full_output.jsonl` | Per command: the probability of every tactic |
 
-This project implements a modular SSH honeypot architecture using Docker containers with a separated telemetry extraction agent.
+Every SSH login gets its own session id, so the predictions follow each attacker's progression separately.
 
-The system captures:
-
-* Executed shell commands
-* Full system call traces (`strace`)
-* Encoded payload decoding (base64 / hex)
-* Clean command-only dataset
-* Clean syscall-only dataset
-
-The honeypot and telemetry processor run in separate containers to ensure architectural isolation and clean data flow.
-
-This project is intended for cybersecurity research, adversary behavior analysis, and dataset generation.
-
----
-
-# Architecture
+## Architecture
 
 ```
-                ┌─────────────────────────┐
-                │  SSH Honeypot Container │
-                │  - OpenSSH              │
-                │  - Fake Shell           │
-                │  - strace capture       │
-                └─────────────┬───────────┘
-                              │ writes
-                              ▼
-                ┌─────────────────────────┐
-                │  Docker Volume          │
-                │  honeypot_logs          │
-                └─────────────┬───────────┘
-                              │ read-only
-                              ▼
-                ┌─────────────────────────┐
-                │  Communication Agent    │
-                │  - Extract commands     │
-                │  - Decode payloads      │
-                │  - Extract syscalls     │
-                │  - Write clean datasets │
-                └─────────────┬───────────┘
-                              ▼
-                Clean command + syscall logs
+┌──────────────────────────┐   writes   ┌──────────────────┐  read-only  ┌──────────────────────────────┐
+│ honeypot container       │ ─────────▶ │ honeypot_logs    │ ──────────▶ │ comm-agent container         │
+│ OpenSSH                  │            │ (Docker volume)  │             │ blackspider run              │
+│ fake-shell (login shell) │            └──────────────────┘             │  ├ cleaner: extract + decode │
+│  └ strace per command    │                                             │  └ intent: embed → classify  │
+└──────────────────────────┘                                             │     → transitions → ATT&CK   │
+                                                                         └──────────────┬───────────────┘
+                                                                                        ▼
+                                                                                 agent_output/
 ```
 
----
+One Cargo crate builds two binaries:
 
-# Repository Structure
+| Binary | Runs in | Does |
+|---|---|---|
+| `fake-shell` | honeypot | Attacker's login shell. Shows a bash-style prompt and logs each command as an event to `events.jsonl`. Runs the command under `strace -f` and appends the trace to `syscalls.log`. |
+| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns the honeypot logs into clean datasets; `intent` runs the ML pipeline over the clean commands. |
+
+Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). These ML crates sit behind the default `agent` feature, so the honeypot image builds `fake-shell` without them.
+
+## Quick start
+
+Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
+
+1. Put the model assets in `assets/` (see [Assets](#assets)).
+2. Start the stack:
+
+   ```bash
+   mkdir -p agent_output && sudo chown 10001 agent_output   # agent runs as UID 10001
+   docker compose up --build -d
+   docker ps        # expect: honeypot, comm-agent
+   ```
+
+3. Connect as an attacker would. The password is `password123`; change it in `honeypot/Dockerfile` before any use beyond a throwaway test.
+
+   ```bash
+   ssh attacker@localhost -p 2222
+   ```
+
+   ```
+   whoami
+   id
+   cat /etc/passwd | head
+   dW5hbWU=               # base64 for "uname"; decoded when it is the whole command
+   ```
+
+4. Watch the results:
+
+   ```bash
+   docker compose logs -f comm-agent
+   tail -f agent_output/intent_output_log.jsonl
+   ```
+
+## Assets
+
+The intent pipeline needs these files. They are git-ignored, and Docker copies `assets/` into `/agent`:
 
 ```
-project-root/
-│
-├── honeypot/
-│   ├── Dockerfile
-│   └── fake_shell.sh
-│
-├── comm_agent/
-│   ├── Dockerfile
-│   └── agent.py
-│
-├── docker-compose.yml
-├── agent_output/        (auto-created or manual)
-└── README.md
+assets/
+├── models/minilm/                  SentenceTransformer model folder
+├── trained_models/classifier.json  see "Classifier format"
+└── data/
+    ├── transition_matrix.json      {"TA0007": {"TA0004": 0.6, ...}, ...}
+    └── enterprise-attack.json      MITRE ATT&CK STIX bundle (MITRE CTI project)
 ```
 
----
+Without them, the honeypot and the cleaner still run, but the intent worker stops at startup and `blackspider run` exits (Docker restarts it).
 
-# Prerequisites
+**Embedding model.** A BERT-family SentenceTransformer folder, such as `sentence-transformers/all-MiniLM-L6-v2` from Hugging Face. It needs `config.json`, `tokenizer.json`, and `model.safetensors` (or `pytorch_model.bin`). Pooling, normalization and the maximum sequence length are read from `modules.json`, `1_Pooling/config.json` and `sentence_bert_config.json`.
 
-* Docker 20+
-* Docker Compose v2+
-* Linux host (recommended)
-* Basic understanding of Docker networking
+### Classifier format
 
-Verify installation:
+`classifier.json` holds a linear (logistic-regression) model over the embedding vector:
+
+```json
+{
+  "format": "blackspider-linear-v1",
+  "mode": "multinomial",
+  "classes": ["TA0002", "TA0004", "TA0007"],
+  "coef": [[0.12, -0.03, ...], [...], [...]],
+  "intercept": [0.4, -0.1, 0.2]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `classes` | Tactic ids, one per probability column |
+| `coef` | One row per class, each the length of the embedding (384 for MiniLM). `binary` mode has a single row. |
+| `intercept` | One value per `coef` row |
+| `mode` | `multinomial`: softmax over scores. `ovr`: per-class sigmoid, then normalized. `binary`: two classes, `[1 − σ(z), σ(z)]` |
+
+The agent validates shapes at startup and refuses a malformed file.
+
+## Honeypot log format
+
+`fake-shell` writes one JSON event per line to `/honeypot/logs/events.jsonl`:
+
+```json
+{"ts":"2026-11-30T05:21:51.061565Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_start","user":"attacker","mode":"interactive"}
+{"ts":"2026-11-30T05:21:51.062254Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"cd /tmp","cwd":"/home/attacker"}
+{"ts":"2026-11-30T05:21:52.187431Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_end","commands":7}
+```
+
+`mode` is `interactive` for a login and `exec` for `ssh host <cmd>`. sshd's own auth log (logins, failed passwords, source IPs) goes to `docker logs honeypot`.
+
+## Configuration
+
+Every path has a default that matches the container layout, and each one can be overridden:
+
+| Variable | Used by | Default |
+|---|---|---|
+| `BLACKSPIDER_LOG_DIR` | both | `/honeypot/logs` |
+| `BLACKSPIDER_OUTPUT_DIR` | agent | `/agent/output` |
+| `BLACKSPIDER_EMBEDDING_MODEL` | agent | `models/minilm` |
+| `BLACKSPIDER_CLASSIFIER` | agent | `trained_models/classifier.json` |
+| `BLACKSPIDER_TRANSITION_MATRIX` | agent | `data/transition_matrix.json` |
+| `BLACKSPIDER_MITRE_BUNDLE` | agent | `data/enterprise-attack.json` |
+
+Relative paths are resolved against the working directory (`/agent` in the image).
+
+## Building and testing without Docker
 
 ```bash
-docker --version
-docker compose version
+cargo test                                   # agent + shell
+cargo test --no-default-features             # shell-only build
+cargo clippy --all-targets
+cargo build --release
+BLACKSPIDER_LOG_DIR=./logs BLACKSPIDER_OUTPUT_DIR=./out ./target/release/blackspider cleaner
 ```
 
----
+## Example output
 
-# Full Environment Setup
-
-## 1️⃣ Clone Repository
-
-```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
-```
-
----
-
-## 2️⃣ Create Output Directory
-
-This is where clean logs will be stored on host.
-
-```bash
-mkdir agent_output
-```
-
----
-
-## 3️⃣ Build and Start Environment
-
-```bash
-docker compose up --build -d
-```
-
-This will:
-
-* Build honeypot container
-* Build comm-agent container
-* Create isolated network
-* Create shared volume
-* Start services
-
----
-
-## 4️⃣ Verify Containers
-
-```bash
-docker ps
-```
-
-You should see:
-
-* honeypot
-* comm-agent
-
----
-
-# Using the Honeypot
-
-Connect via SSH:
-
-```bash
-ssh attacker@localhost -p 2222
-```
-
-Password:
+`clean_commands.log`:
 
 ```
-password123
-```
-
-Run commands:
-
-```
-ls
 whoami
-echo dW5hbWU=
-```
-
----
-
-# Generated Output
-
-Clean logs will appear in:
-
-```
-agent_output/clean_commands.log
-agent_output/clean_syscalls.log
-```
-
-### clean_commands.log
-
-Contains only executed commands:
-
-```
-ls
-whoami
+id
+cat /etc/passwd | head
 uname
 ```
 
-No timestamps
-No IP metadata
-No noise
+`intent_output_log.jsonl` (one entry, formatted for reading):
 
----
-
-### clean_syscalls.log
-
-Contains raw system calls:
-
+```json
+{
+  "timestamp": "2026-11-28T10:15:02.418233",
+  "command_ts": "2026-11-28T10:15:01.902114Z",
+  "src_ip": "10.0.0.9",
+  "session_id": "1a22ae6fdd5-4d68",
+  "input_command": "whoami",
+  "previous_tactic": null,
+  "predicted_tactic_id": "TA0007",
+  "predicted_tactic_name": "Discovery",
+  "confidence": 0.9412,
+  "likely_next_tactics": [{ "tactic_id": "TA0002", "probability": 0.41 }],
+  "possible_techniques": [{ "technique_id": "T1033", "name": "System Owner/User Discovery", "description": "..." }],
+  "session_progression": ["TA0007"]
+}
 ```
-execve("/usr/bin/ls", ["ls"], 0x7ffd...)
-openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
-read(3, ...
-```
 
----
+The values are illustrative; real ones depend on your trained models.
 
-# How It Works
+## Behaviour notes
 
-## Honeypot Container
+- **The shell looks real.** The prompt is `attacker@web-prod-01:~$` (hostname set in `docker-compose.yml`), and `cd`, `cd -` and `cd ~` persist between commands with bash's error messages.
+- **Ctrl-C stops the running command, not the session.** Ctrl-D, `exit` and `logout` end it.
+- **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
+- **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
+- **Logs are write-only to the attacker.** They can't read, list or delete them; only the agent's group (GID 10001) can read them.
+- **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds.
+- **Restarts don't duplicate data.** The agent saves its read position for each log in `agent_output/.state/`.
+- **The agent has no network** (`network_mode: none`); it only reads and writes files.
+- **Piped commands are kept whole** (`cat /etc/passwd | head`).
+- **Encoded payloads are decoded only when they are the whole command.** `dW5hbWU=` becomes `uname`; `echo dW5hbWU=` is kept as typed.
+- **Partial log lines wait** for the next poll, and truncated logs are re-read from the start.
+- **A bad command doesn't stop the agent:** analysis errors are logged and skipped.
 
-* Runs OpenSSH server
-* Uses custom shell wrapper
-* Logs commands to shared volume
-* Executes commands under `strace`
-* Logs syscall traces
-
-## Communication Agent
-
-* Monitors shared volume
-* Extracts command portion only
-* Decodes base64 and hex payloads
-* Writes clean datasets
-* Separates command data from metadata
-
----
-
-# Stopping the Environment
-
-Stop containers but keep data:
+## Stopping and cleaning up
 
 ```bash
-docker compose stop
+docker compose stop      # stop, keep data
+docker compose down      # remove containers
+docker compose down -v   # also delete the raw-log volume
 ```
 
-Stop and remove containers:
+## Troubleshooting
 
-```bash
-docker compose down
-```
+| Symptom | Fix |
+|---|---|
+| `container name already in use` | Run `docker rm -f honeypot comm-agent`, then start again. |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The `honeypot_hostkeys` volume was deleted (e.g. `docker compose down -v`), so new keys were generated. Run `ssh-keygen -R "[localhost]:2222"`. |
+| Agent reprocesses everything from the start | Expected after deleting `agent_output/.state/`. |
+| `comm-agent` keeps restarting | Run `docker logs comm-agent`. Usually a file from [Assets](#assets) is missing. |
+| `Permission denied` writing `agent_output/` | The agent runs as UID 10001. Run `sudo chown 10001 agent_output`. |
 
-Full cleanup including volumes (deletes raw logs):
+## Known limitations
 
-```bash
-docker compose down -v
-```
+- Each command runs in a fresh `bash -c`. Only a plain `cd` persists; variables, aliases and `cd` inside compound commands (`cd /tmp && …`) don't.
+- An attacker who guesses the log path can still append to or truncate the logs; they just can't read or delete them.
+- The attacker can find `strace` in the process list, a known honeypot tell.
+- Logs are not rotated.
+- There is no egress control: restrict outbound traffic at the VM or host firewall.
 
----
+## Roadmap
 
-# Rebuilding From Scratch
+Per-attacker session correlation, command risk scoring, eBPF-based syscall capture, real-time anomaly detection, SIEM/Kafka export, TTY replay.
 
-```bash
-docker compose down -v
-docker compose up --build -d
-```
+## Further reading
 
----
+[DEVELOPMENT.md](DEVELOPMENT.md): development workflow, smoke test, security requirements.
 
-# Troubleshooting
+## License
 
-## Container Name Conflict
-
-If you see:
-
-```
-container name already in use
-```
-
-Run:
-
-```bash
-docker rm -f honeypot comm-agent
-```
-
-Then:
-
-```bash
-docker compose up -d --build
-```
-
----
-
-## SSH Host Key Warning
-
-If SSH says:
-
-```
-REMOTE HOST IDENTIFICATION HAS CHANGED
-```
-
-Run:
-
-```bash
-ssh-keygen -R "[localhost]:2222"
-```
-
-Then reconnect.
-
----
-
-## Agent Container Not Running
-
-Check logs:
-
-```bash
-docker logs comm-agent
-```
-
-If needed:
-
-```bash
-docker compose restart
-```
-
----
-
-# Security Considerations
-
-⚠ This project is for research and defensive experimentation only.
-
-If exposed publicly:
-
-* Do not deploy on personal network
-* Use isolated VM
-* Restrict outbound traffic
-* Monitor disk usage
-* Consider command simulation instead of execution
-
----
-
-# Known Limitations
-
-* Syscall logs grow rapidly
-* No session grouping yet
-* No rate limiting
-* No outbound traffic control
-* No persistence of SSH host keys by default
-
----
-
-# Future Enhancements
-
-* Session correlation
-* JSON structured telemetry
-* MITRE ATT&CK mapping
-* Command risk scoring
-* eBPF-based syscall capture
-* Real-time anomaly detection
-* Kafka or SIEM integration
-* Behavioral clustering
-* Per-IP dataset separation
-* TTY replay logging
-
----
-
-# Disclaimer
-
-This project is intended for cybersecurity research, education, and defensive experimentation only.
-The author assumes no responsibility for misuse.
-
----
-
-# License
+[MIT](LICENSE). The software comes without warranty. You are responsible for deploying it lawfully and safely.
