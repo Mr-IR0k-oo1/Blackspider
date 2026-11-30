@@ -1,5 +1,7 @@
 # BlackSpider — Comprehensive Project Report
 
+> **Historical document.** This report describes the original Python comm-agent (commit `b614c5e`), which has since been replaced by the Rust implementation in `rust/`. File names such as `agent.py` or `classifier.pkl` refer to that removed version. For the current system, see `README.md` and `rust/README.md`.
+
 **Date:** 2026-09-12
 **Reviewed by:** opencode (automated analysis)
 **Scope:** All 20 files in the repository (2 directories, 19 files + 1 root compose file)

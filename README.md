@@ -1,358 +1,145 @@
-# BlackSpder
+# BlackSpider
 
+BlackSpider is an SSH honeypot with a telemetry pipeline. It records what attackers type, captures the system calls behind each command, and predicts each command's MITRE ATT&CK tactic. The tactic is the attacker's goal, such as Discovery or Privilege Escalation.
 
----
+> ⚠️ **For research and defensive experimentation only.** The honeypot runs attacker commands for real. Run it only in an isolated VM with outbound traffic restricted. Never expose it on a personal or production network.
 
-# Modular SSH Honeypot with Telemetry Extraction Pipeline
+## What it produces
 
-## Overview
+| File (in `rust/agent_output/`) | Contents |
+|---|---|
+| `clean_commands.log` | One executed command per line. Base64 and hex payloads are decoded. |
+| `clean_syscalls.log` | Raw `strace` output for every command |
+| `intent_output_log.jsonl` | Per command: predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
+| `intent_full_output.jsonl` | Per command: the probability of every tactic |
 
-This project implements a modular SSH honeypot architecture using Docker containers with a separated telemetry extraction agent.
-
-The system captures:
-
-* Executed shell commands
-* Full system call traces (`strace`)
-* Encoded payload decoding (base64 / hex)
-* Clean command-only dataset
-* Clean syscall-only dataset
-
-The honeypot and telemetry processor run in separate containers to ensure architectural isolation and clean data flow.
-
-This project is intended for cybersecurity research, adversary behavior analysis, and dataset generation.
-
----
-
-# Architecture
+## Architecture
 
 ```
-                ┌─────────────────────────┐
-                │  SSH Honeypot Container │
-                │  - OpenSSH              │
-                │  - Fake Shell           │
-                │  - strace capture       │
-                └─────────────┬───────────┘
-                              │ writes
-                              ▼
-                ┌─────────────────────────┐
-                │  Docker Volume          │
-                │  honeypot_logs          │
-                └─────────────┬───────────┘
-                              │ read-only
-                              ▼
-                ┌─────────────────────────┐
-                │  Communication Agent    │
-                │  - Extract commands     │
-                │  - Decode payloads      │
-                │  - Extract syscalls     │
-                │  - Write clean datasets │
-                └─────────────┬───────────┘
-                              ▼
-                Clean command + syscall logs
+┌──────────────────────────┐   writes   ┌──────────────────┐  read-only  ┌──────────────────────────────┐
+│ honeypot container       │ ─────────▶ │ honeypot_logs    │ ──────────▶ │ comm-agent container         │
+│ OpenSSH · fake shell     │            │ (Docker volume)  │             │ 1. cleaner                   │
+│ strace capture           │            └──────────────────┘             │    extract + decode commands │
+└──────────────────────────┘                                             │ 2. intent-listener           │
+                                                                         │    embedding → classifier →  │
+                                                                         │    transitions → ATT&CK map  │
+                                                                         └──────────────┬───────────────┘
+                                                                                        ▼
+                                                                                 agent_output/
 ```
 
----
+## Built with Rust
 
-# Repository Structure
+Everything lives in [`rust/`](rust/): the honeypot image, the comm-agent and the `docker-compose.yml`. The comm-agent is two native binaries, `cleaner` and `intent-listener`. Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). Build and configuration details are in [rust/README.md](rust/README.md).
 
-```
-project-root/
-│
-├── honeypot/
-│   ├── Dockerfile
-│   └── fake_shell.sh
-│
-├── comm_agent/
-│   ├── Dockerfile
-│   └── agent.py
-│
-├── docker-compose.yml
-├── agent_output/        (auto-created or manual)
-└── README.md
-```
+## Quick start
 
----
+Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
 
-# Prerequisites
+1. Put the model assets in `rust/assets/`. They are not in git; see [artifacts/README.md](artifacts/README.md) for where to get them.
 
-* Docker 20+
-* Docker Compose v2+
-* Linux host (recommended)
-* Basic understanding of Docker networking
+   | Asset | Location |
+   |---|---|
+   | SentenceTransformer model | `rust/assets/models/minilm/` |
+   | Classifier | `rust/assets/trained_models/classifier.json` ([format](rust/README.md#classifier-format)) |
+   | Transition matrix + MITRE bundle | `rust/assets/data/` |
 
-Verify installation:
+2. Start the stack:
 
-```bash
-docker --version
-docker compose version
-```
+   ```bash
+   cd rust
+   mkdir -p agent_output && sudo chown 10001 agent_output   # agent runs as UID 10001
+   docker compose up --build -d
+   docker ps        # expect: honeypot, comm-agent
+   ```
 
----
+3. Connect as an attacker would. The password is `password123`; change it in `rust/honeypot/Dockerfile` before any use beyond a throwaway test.
 
-# Full Environment Setup
+   ```bash
+   ssh attacker@localhost -p 2222
+   ```
 
-## 1️⃣ Clone Repository
+   ```
+   whoami
+   id
+   cat /etc/passwd | head
+   dW5hbWU=               # base64 for "uname"; decoded when it is the whole command
+   ```
 
-```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
-```
+4. Watch the results:
 
----
+   ```bash
+   docker compose logs -f comm-agent
+   tail -f agent_output/intent_output_log.jsonl
+   ```
 
-## 2️⃣ Create Output Directory
+## Example output
 
-This is where clean logs will be stored on host.
-
-```bash
-mkdir agent_output
-```
-
----
-
-## 3️⃣ Build and Start Environment
-
-```bash
-docker compose up --build -d
-```
-
-This will:
-
-* Build honeypot container
-* Build comm-agent container
-* Create isolated network
-* Create shared volume
-* Start services
-
----
-
-## 4️⃣ Verify Containers
-
-```bash
-docker ps
-```
-
-You should see:
-
-* honeypot
-* comm-agent
-
----
-
-# Using the Honeypot
-
-Connect via SSH:
-
-```bash
-ssh attacker@localhost -p 2222
-```
-
-Password:
+`clean_commands.log`:
 
 ```
-password123
-```
-
-Run commands:
-
-```
-ls
 whoami
-echo dW5hbWU=
-```
-
----
-
-# Generated Output
-
-Clean logs will appear in:
-
-```
-agent_output/clean_commands.log
-agent_output/clean_syscalls.log
-```
-
-### clean_commands.log
-
-Contains only executed commands:
-
-```
-ls
-whoami
+id
+cat /etc/passwd | head
 uname
 ```
 
-No timestamps
-No IP metadata
-No noise
+`intent_output_log.jsonl` (one entry, formatted for reading):
 
----
-
-### clean_syscalls.log
-
-Contains raw system calls:
-
+```json
+{
+  "timestamp": "2026-11-28T10:15:02.418233",
+  "session_id": "live_session",
+  "input_command": "whoami",
+  "previous_tactic": null,
+  "predicted_tactic_id": "TA0007",
+  "predicted_tactic_name": "Discovery",
+  "confidence": 0.9412,
+  "likely_next_tactics": [{ "tactic_id": "TA0002", "probability": 0.41 }],
+  "possible_techniques": [{ "technique_id": "T1033", "name": "System Owner/User Discovery", "description": "..." }],
+  "session_progression": ["TA0007"]
+}
 ```
-execve("/usr/bin/ls", ["ls"], 0x7ffd...)
-openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
-read(3, ...
-```
 
----
+The values are illustrative; real ones depend on your trained models.
 
-# How It Works
+## Stopping and cleaning up
 
-## Honeypot Container
-
-* Runs OpenSSH server
-* Uses custom shell wrapper
-* Logs commands to shared volume
-* Executes commands under `strace`
-* Logs syscall traces
-
-## Communication Agent
-
-* Monitors shared volume
-* Extracts command portion only
-* Decodes base64 and hex payloads
-* Writes clean datasets
-* Separates command data from metadata
-
----
-
-# Stopping the Environment
-
-Stop containers but keep data:
+Run these from `rust/`:
 
 ```bash
-docker compose stop
+docker compose stop      # stop, keep data
+docker compose down      # remove containers
+docker compose down -v   # also delete the raw-log volume
 ```
 
-Stop and remove containers:
+## Troubleshooting
 
-```bash
-docker compose down
-```
+| Symptom | Fix |
+|---|---|
+| `container name already in use` | Run `docker rm -f honeypot comm-agent`, then start again. |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | The image was rebuilt with new host keys. Run `ssh-keygen -R "[localhost]:2222"`. |
+| `comm-agent` keeps restarting | Run `docker logs comm-agent`. Usually a model asset is missing from step 1. |
+| `Permission denied` writing `agent_output/` | The agent runs as UID 10001. Run `sudo chown 10001 agent_output`. |
 
-Full cleanup including volumes (deletes raw logs):
+## Known limitations
 
-```bash
-docker compose down -v
-```
+- All commands go into a single `live_session`, so sessions are not separated per attacker.
+- Tail offsets live in memory, so a restart reprocesses logs from the start.
+- Concurrent SSH sessions share `/tmp/trace.log` inside the honeypot.
+- Logs are not rotated, and `strace` output grows quickly.
+- There is no egress control and no persistent SSH host keys.
 
----
+## Roadmap
 
-# Rebuilding From Scratch
+Per-attacker session correlation, command risk scoring, eBPF-based syscall capture, real-time anomaly detection, SIEM/Kafka export, TTY replay.
 
-```bash
-docker compose down -v
-docker compose up --build -d
-```
+## Further reading
 
----
+- [rust/README.md](rust/README.md): building, testing and configuring the agent
+- [DEVELOPMENT.md](DEVELOPMENT.md): development workflow, smoke test, security requirements
+- [REPORT.md](REPORT.md): original project report
 
-# Troubleshooting
+## License
 
-## Container Name Conflict
-
-If you see:
-
-```
-container name already in use
-```
-
-Run:
-
-```bash
-docker rm -f honeypot comm-agent
-```
-
-Then:
-
-```bash
-docker compose up -d --build
-```
-
----
-
-## SSH Host Key Warning
-
-If SSH says:
-
-```
-REMOTE HOST IDENTIFICATION HAS CHANGED
-```
-
-Run:
-
-```bash
-ssh-keygen -R "[localhost]:2222"
-```
-
-Then reconnect.
-
----
-
-## Agent Container Not Running
-
-Check logs:
-
-```bash
-docker logs comm-agent
-```
-
-If needed:
-
-```bash
-docker compose restart
-```
-
----
-
-# Security Considerations
-
-⚠ This project is for research and defensive experimentation only.
-
-If exposed publicly:
-
-* Do not deploy on personal network
-* Use isolated VM
-* Restrict outbound traffic
-* Monitor disk usage
-* Consider command simulation instead of execution
-
----
-
-# Known Limitations
-
-* Syscall logs grow rapidly
-* No session grouping yet
-* No rate limiting
-* No outbound traffic control
-* No persistence of SSH host keys by default
-
----
-
-# Future Enhancements
-
-* Session correlation
-* JSON structured telemetry
-* MITRE ATT&CK mapping
-* Command risk scoring
-* eBPF-based syscall capture
-* Real-time anomaly detection
-* Kafka or SIEM integration
-* Behavioral clustering
-* Per-IP dataset separation
-* TTY replay logging
-
----
-
-# Disclaimer
-
-This project is intended for cybersecurity research, education, and defensive experimentation only.
-The author assumes no responsibility for misuse.
-
----
-
-# License
+[MIT](LICENSE). The software comes without warranty. You are responsible for deploying it lawfully and safely.

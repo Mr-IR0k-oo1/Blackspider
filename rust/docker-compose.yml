@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
 
   honeypot:
@@ -25,7 +23,7 @@ services:
         max-file: "3"
 
   comm-agent:
-    build: ./comm_agent
+    build: .
     container_name: comm-agent
     depends_on:
       - honeypot
@@ -34,7 +32,7 @@ services:
     volumes:
       - honeypot_logs:/honeypot/logs:ro
       - ./agent_output:/agent/output
-    mem_limit: 2g
+    mem_limit: 1g
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
