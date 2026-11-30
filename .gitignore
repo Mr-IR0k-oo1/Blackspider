@@ -63,21 +63,10 @@ intent_output_log.jsonl
 intent_full_output.jsonl
 
 # ---------------- ML binaries / large assets -----------------
-# Runtime assets copied into the comm-agent image from rust/assets/
-rust/assets/*
-!rust/assets/.gitkeep
+# Runtime assets copied into the comm-agent image from assets/
+/assets/*
+!/assets/.gitkeep
 
 # ---------------------------- Rust ---------------------------
-rust/target/
+/target/
 
-# --------------- artifacts/ staging directory ----------------
-# Large runtime/model assets live here but are never committed.
-# Directory skeletons are preserved via .gitkeep / README.
-artifacts/models/*
-artifacts/trained_models/*
-artifacts/data/*
-artifacts/raw/*
-!artifacts/models/.gitkeep
-!artifacts/trained_models/.gitkeep
-!artifacts/data/.gitkeep
-!artifacts/raw/.gitkeep

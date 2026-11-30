@@ -1,5 +1,6 @@
 //! Command extraction and payload decoding.
 
+use crate::events::{CleanCommand, Event, EventKind};
 use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
@@ -53,19 +54,20 @@ pub fn decode_if_encoded(cmd: &str) -> String {
         .unwrap_or_else(|| cmd.to_owned())
 }
 
-/// Extracts the command from a `fake_shell.sh` line: `<date> | <SSH_CONNECTION> | <cmd>`.
+/// Turns one `events.jsonl` line into a cleaned command.
 ///
-/// Splitting on the *last* `|` would truncate piped commands
-/// (`cat /etc/passwd | head` → `head`). This takes everything after the second
-/// separator instead, falling back to the last separator for two-field lines.
-pub fn extract_command(line: &str) -> Option<String> {
-    let mut parts = line.splitn(3, '|').skip(1);
-    let cmd = match (parts.next(), parts.next()) {
-        (_, Some(rest)) => rest,
-        (Some(second), None) => second,
-        (None, None) => return None,
-    };
-    Some(cmd.trim().to_owned())
+/// Returns `None` for session events, `exit`/`logout`, empty commands and
+/// lines that aren't valid events (a corrupt line must not stop the cleaner).
+pub fn clean_event(line: &str) -> Option<CleanCommand> {
+    let event: Event = serde_json::from_str(line).ok()?;
+    let EventKind::Command { cmd, .. } = event.kind else { return None };
+    let typed = cmd.trim();
+    if typed.is_empty() || matches!(typed, "exit" | "logout") {
+        return None;
+    }
+    let decoded = decode_if_encoded(typed);
+    let raw = (decoded != typed).then(|| typed.to_owned());
+    Some(CleanCommand { ts: event.ts, session: event.session, src_ip: event.src_ip, cmd: decoded, raw })
 }
 
 #[cfg(test)]
@@ -127,26 +129,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn extracts_command_field() {
-        let line = "Sat Nov 28 10:00:00 UTC 2026 | 172.18.0.1 50000 172.18.0.2 22 | whoami";
-        assert_eq!(extract_command(line).as_deref(), Some("whoami"));
+    fn command_line(cmd: &str) -> String {
+        format!(r#"{{"ts":"t","session":"s1","src_ip":"10.0.0.9","event":"command","cmd":{cmd:?},"cwd":"/"}}"#)
     }
 
     #[test]
-    fn keeps_piped_commands_whole() {
-        let line = "date | 1.2.3.4 1 5.6.7.8 22 | cat /etc/passwd | head -n 3";
-        assert_eq!(extract_command(line).as_deref(), Some("cat /etc/passwd | head -n 3"));
+    fn cleans_command_events() {
+        let c = clean_event(&command_line("cat /etc/passwd | head -n 3")).unwrap();
+        assert_eq!(c.cmd, "cat /etc/passwd | head -n 3");
+        assert_eq!(c.session, "s1");
+        assert_eq!(c.src_ip.as_deref(), Some("10.0.0.9"));
+        assert_eq!(c.raw, None);
     }
 
     #[test]
-    fn ignores_session_headers() {
-        assert_eq!(extract_command("=== Session Started: now ==="), None);
-        assert_eq!(extract_command("Source: 1.2.3.4 1 5.6.7.8 22"), None);
+    fn keeps_the_typed_form_when_decoding() {
+        let c = clean_event(&command_line("dW5hbWU=")).unwrap();
+        assert_eq!(c.cmd, "uname");
+        assert_eq!(c.raw.as_deref(), Some("dW5hbWU="));
     }
 
     #[test]
-    fn two_field_line_falls_back_to_last_field() {
-        assert_eq!(extract_command("a | b").as_deref(), Some("b"));
+    fn skips_non_commands() {
+        assert!(clean_event(r#"{"ts":"t","session":"s","event":"session_end","commands":0}"#).is_none());
+        assert!(clean_event(&command_line("exit")).is_none());
+        assert!(clean_event(&command_line("   ")).is_none());
+        assert!(clean_event("not json").is_none());
     }
 }

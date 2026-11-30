@@ -6,12 +6,12 @@ This is the developer guide: local setup, development workflow, testing and secu
 
 ## 1. Overview
 
-BlackSpider is a two-container system. All code lives in `rust/`.
+BlackSpider is a two-container system built from one Cargo crate at the repo root.
 
-- **`honeypot`** (`rust/honeypot/`) is an SSH server on `localhost:2222`. Its fake shell records commands and writes `strace` syscall traces to a shared volume.
-- **`comm-agent`** (`rust/`) runs two binaries:
+- **`honeypot`** (`honeypot/Dockerfile`) is an SSH server on `localhost:2222`. Its login shell, the `fake-shell` binary (`src/shell.rs`), records commands and writes `strace` syscall traces to a shared volume.
+- **`comm-agent`** (`Dockerfile`) runs `blackspider run`, which starts two workers:
   - `cleaner` tails those logs and writes clean command and syscall datasets.
-  - `intent-listener` runs the intent pipeline: embedding → tactic classifier → transition model → MITRE ATT&CK mapping.
+  - `intent` runs the intent pipeline: embedding → tactic classifier → transition model → MITRE ATT&CK mapping.
 
 The repository holds **source only**. Runtime assets (embedding model, classifier, MITRE bundle) are **never committed**; `.gitignore` enforces this.
 
@@ -28,22 +28,22 @@ The repository holds **source only**. Runtime assets (embedding model, classifie
 ### Step 1 — Clone
 
 ```bash
-git clone <this repo> && cd Blackspider/rust
+git clone <this repo> && cd Blackspider
 mkdir -p agent_output && sudo chown 10001 agent_output   # agent runs as UID 10001
 ```
 
 ### Step 2 — Provide runtime assets
 
-`intent-listener` **cannot start** without these files in `rust/assets/`. Docker copies them into `/agent`:
+The `intent` worker **cannot start** without these files in `assets/`. Docker copies them into `/agent`:
 
 | Runtime asset | Path |
 |---|---|
 | Embedding model | `assets/models/minilm/` |
-| Classifier | `assets/trained_models/classifier.json` (format in `rust/README.md`) |
+| Classifier | `assets/trained_models/classifier.json` (format in `README.md`) |
 | Transition matrix | `assets/data/transition_matrix.json` |
 | MITRE STIX bundle | `assets/data/enterprise-attack.json` |
 
-Without them, the honeypot and `cleaner` still run, but `intent-listener` exits at startup.
+Without them, the honeypot and the cleaner still run, but the intent worker stops at startup and `blackspider run` exits.
 
 ### Step 3 — Build and run
 
@@ -86,14 +86,14 @@ agent_output/intent_full_output.jsonl
 ### Conventions
 
 - **No model binaries, telemetry, or logs are committed.** Anything matching `.gitignore` stays out of `git add`; check with `git status`.
-- `rust/docker-compose.yml` is the single wiring point for volumes, networks and limits.
+- `docker-compose.yml` is the single wiring point for volumes, networks and limits.
 - Workflow for a change: edit the source, run `cargo test`, rebuild, rerun the smoke test (Section 4), commit.
 
 ---
 
 ## 4. Testing
 
-`cargo test` covers the cleaner, tailer, MITRE loader, transition model, classifier math, pooling and the intent pipeline. After any change that affects runtime behaviour, also run this manual smoke test:
+`cargo test` (and `cargo test --no-default-features` for the shell-only build) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling and the intent pipeline. After any change that affects runtime behaviour, also run this manual smoke test:
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
 2. Run `ssh attacker@localhost -p 2222` and log in with the default password.
@@ -101,22 +101,22 @@ agent_output/intent_full_output.jsonl
 4. Check the outputs:
    - `agent_output/clean_commands.log` holds only commands, one per line. The piped command stays whole and `dW5hbWU=` becomes `uname`.
    - `agent_output/clean_syscalls.log` holds `strace`-format lines.
-   - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command. `comm-agent` prints `[timestamp] command → TACTIC (conf=…)`.
-5. Run `docker compose restart comm-agent` and confirm both binaries keep tailing **new** input. Known issue: offsets live in memory, so a restart re-reads from byte 0.
+   - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command. `comm-agent` prints `[timestamp] session command → TACTIC (conf=…)`.
+5. Run `docker compose restart comm-agent` and confirm it picks up only **new** input: nothing already in `clean_commands.log` is appended again.
 6. Run `docker compose down -v` afterwards so no raw volumes are left behind.
 
-> Known issue: two concurrent SSH sessions race on the shared `/tmp/trace.log`. This is tracked as technical debt.
+> Also check that two simultaneous SSH logins get different `session` ids in `clean_events.jsonl`, and that `docker exec honeypot su attacker -s /bin/cat /honeypot/logs/events.jsonl` is denied.
 
 ---
 
 ## 5. Security requirements
 
-The honeypot **executes attacker commands for real** (`fake_shell.sh` runs `bash -c "$cmd"`). It also ships an offensive toolbox (`nmap`, `netcat`, `tcpdump`, `build-essential`, `python3`, `git`). Treat it as a **compromised system by design**.
+The honeypot **executes attacker commands for real** (`fake-shell` runs `bash -c "$cmd"`). It also ships an offensive toolbox (`nmap`, `netcat`, `tcpdump`, `build-essential`, `python3`, `git`). Treat it as a **compromised system by design**.
 
 Mandatory guardrails:
 
 - **Never expose it publicly, and never deploy it on a personal network.** Run it inside an isolated VM with **outbound traffic restricted**.
-- Change the default credential (`attacker:password123` in `rust/honeypot/Dockerfile`) for anything beyond throwaway testing.
+- Change the default credential (`attacker:password123` in `honeypot/Dockerfile`) for anything beyond throwaway testing.
 - Grant the honeypot container no host-level privileges beyond `SYS_PTRACE`, and mount no host paths into it.
 - The comm-agent runs as non-root (UID 10001) and reads the honeypot volume read-only. Keep it that way.
 - Monitor disk usage: `strace` logs and JSONL output grow without rotation.
@@ -127,10 +127,9 @@ Mandatory guardrails:
 
 ## 6. Known architectural debt
 
-- Tail offsets live in memory, so restarts replay duplicates.
-- A single global `live_session` id means sessions are not separated per attacker.
 - ML artifact provenance (training scripts) is not versioned.
-- There is no egress control, no SSH host-key persistence, and no log rotation on volumes.
+- There is no egress control and no log rotation on volumes.
+- Commands run in a fresh `bash -c`, so only a plain `cd` persists between them.
 
 New code should not make these worse.
 

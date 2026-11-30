@@ -10,7 +10,7 @@ fn path_from_env(var: &str, default: &str) -> PathBuf {
 }
 
 pub struct Paths {
-    pub honeypot_commands: PathBuf,
+    pub honeypot_events: PathBuf,
     pub honeypot_syscalls: PathBuf,
     pub output_dir: PathBuf,
     pub embedding_model_dir: PathBuf,
@@ -23,7 +23,7 @@ impl Paths {
     pub fn from_env() -> Self {
         let log_dir = path_from_env("BLACKSPIDER_LOG_DIR", "/honeypot/logs");
         Self {
-            honeypot_commands: log_dir.join("commands.log"),
+            honeypot_events: log_dir.join("events.jsonl"),
             honeypot_syscalls: log_dir.join("syscalls.log"),
             output_dir: path_from_env("BLACKSPIDER_OUTPUT_DIR", "/agent/output"),
             embedding_model_dir: path_from_env("BLACKSPIDER_EMBEDDING_MODEL", "models/minilm"),
@@ -38,6 +38,15 @@ impl Paths {
 
     pub fn clean_commands(&self) -> PathBuf {
         self.output_dir.join("clean_commands.log")
+    }
+
+    pub fn clean_events(&self) -> PathBuf {
+        self.output_dir.join("clean_events.jsonl")
+    }
+
+    /// Saved read positions, so restarts don't reprocess old log lines.
+    pub fn state_dir(&self) -> PathBuf {
+        self.output_dir.join(".state")
     }
 
     pub fn clean_syscalls(&self) -> PathBuf {

@@ -1,0 +1,5 @@
+# Honeypot build only needs the crate source; skip the large model assets.
+*
+!Cargo.toml
+!Cargo.lock
+!src/

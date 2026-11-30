@@ -1,5 +1,5 @@
 //! Linear tactic classifier (logistic regression) loaded from JSON.
-//! The file format is documented in `rust/README.md`.
+//! The file format is documented in `README.md` ("Classifier format").
 
 use std::path::Path;
 

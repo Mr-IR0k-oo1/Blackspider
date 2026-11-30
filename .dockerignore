@@ -4,6 +4,9 @@
 target/
 honeypot/
 agent_output/
+*.md
+LICENSE
+.clawness/
 *.swp
 *~
 .DS_Store

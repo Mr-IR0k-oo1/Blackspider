@@ -1,0 +1,22 @@
+//! BlackSpider: SSH honeypot telemetry in Rust.
+//!
+//! - `fake-shell` is the attacker's login shell inside the honeypot. It logs
+//!   commands and records their syscalls with `strace`.
+//! - `blackspider` is the agent. It cleans those logs and runs the intent
+//!   pipeline (embedding → tactic classifier → transition model → MITRE ATT&CK).
+//!
+//! Modules that need the ML stack are behind the `agent` feature.
+
+pub mod classifier;
+pub mod cleaner;
+pub mod config;
+#[cfg(feature = "agent")]
+pub mod embedding;
+pub mod events;
+#[cfg(feature = "agent")]
+pub mod intent;
+pub mod mitre;
+pub mod session;
+pub mod shell;
+pub mod tail;
+pub mod transition;
