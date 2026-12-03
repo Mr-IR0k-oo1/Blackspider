@@ -34,7 +34,7 @@ One Cargo crate builds two binaries:
 
 | Binary | Runs in | Does |
 |---|---|---|
-| `fake-shell` | honeypot | Attacker's login shell. Shows a bash-style prompt and logs each command as an event to `events.jsonl`. Runs the command under `strace -f` and appends the trace to `syscalls.log`. |
+| `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Shows a bash-style prompt and logs each command as an event to `events.jsonl`. Runs the command under `strace -f` and appends the trace to `syscalls.log`. |
 | `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns the honeypot logs into clean datasets; `intent` runs the ML pipeline over the clean commands. |
 
 Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). These ML crates sit behind the default `agent` feature, so the honeypot image builds `fake-shell` without them.
@@ -44,18 +44,19 @@ Embeddings run in-process with [candle](https://github.com/huggingface/candle) a
 Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
 
 1. Put the model assets in `assets/` (see [Assets](#assets)).
-2. Start the stack:
+2. Choose the decoy's SSH password and start the stack. The image build fails without a password.
 
    ```bash
+   echo 'DECOY_SSH_PASSWORD=<weak password, used nowhere else>' > .env   # git-ignored
    mkdir -p agent_output && sudo chown 10001 agent_output   # agent runs as UID 10001
    docker compose up --build -d
    docker ps        # expect: honeypot, comm-agent
    ```
 
-3. Connect as an attacker would. The password is `password123`; change it in `honeypot/Dockerfile` before any use beyond a throwaway test.
+3. Connect as an attacker would, with that password.
 
    ```bash
-   ssh attacker@localhost -p 2222
+   ssh deploy@localhost -p 2222
    ```
 
    ```
@@ -114,11 +115,11 @@ The agent validates shapes at startup and refuses a malformed file.
 
 ## Honeypot log format
 
-`fake-shell` writes one JSON event per line to `/honeypot/logs/events.jsonl`:
+`fake-shell` writes one JSON event per line to `/var/log/sysstat/events.jsonl`:
 
 ```json
-{"ts":"2026-11-30T05:21:51.061565Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_start","user":"attacker","mode":"interactive"}
-{"ts":"2026-11-30T05:21:51.062254Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"cd /tmp","cwd":"/home/attacker"}
+{"ts":"2026-11-30T05:21:51.061565Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_start","user":"deploy","mode":"interactive"}
+{"ts":"2026-11-30T05:21:51.062254Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"cd /tmp","cwd":"/home/deploy"}
 {"ts":"2026-11-30T05:21:52.187431Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_end","commands":7}
 ```
 
@@ -130,7 +131,7 @@ Every path has a default that matches the container layout, and each one can be 
 
 | Variable | Used by | Default |
 |---|---|---|
-| `BLACKSPIDER_LOG_DIR` | both | `/honeypot/logs` |
+| `BLACKSPIDER_LOG_DIR` | both; don't set it in the honeypot, where `env` would show it | `/var/log/sysstat` |
 | `BLACKSPIDER_OUTPUT_DIR` | agent | `/agent/output` |
 | `BLACKSPIDER_EMBEDDING_MODEL` | agent | `models/minilm` |
 | `BLACKSPIDER_CLASSIFIER` | agent | `trained_models/classifier.json` |
@@ -183,12 +184,16 @@ The values are illustrative; real ones depend on your trained models.
 
 ## Behaviour notes
 
-- **The shell looks real.** The prompt is `attacker@web-prod-01:~$` (hostname set in `docker-compose.yml`), and `cd`, `cd -` and `cd ~` persist between commands with bash's error messages.
+- **The shell looks real.** The prompt is `deploy@web-prod-01:~$` (hostname set in `docker-compose.yml`), and `cd`, `cd -` and `cd ~` persist between commands with bash's error messages. `/etc/passwd` shows the login shell as `/usr/local/bin/bash`.
+- **A bare `bash` or `sh` stays inside the fake shell,** so each command typed in it is logged as it runs. This includes `ssh host bash`.
+- **`bash` with a script or `-c`, or inside a longer command, is the real bash,** traced with the command that started it. As root in the container, use `/bin/bash`: plain `bash` is the fake shell.
+- **SSH forwarding is off** (`-L`, `-R`, `-D`), because forwarded connections don't pass through the shell and wouldn't be logged.
 - **Ctrl-C stops the running command, not the session.** Ctrl-D, `exit` and `logout` end it.
 - **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
 - **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
 - **Logs are write-only to the attacker.** They can't read, list or delete them; only the agent's group (GID 10001) can read them.
-- **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds.
+- **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be read-only once the keys exist.
+- **`DECOY_SSH_PASSWORD` is a build secret.** Docker doesn't rebuild when it changes, so run `docker compose build --no-cache honeypot` after changing it.
 - **Restarts don't duplicate data.** The agent saves its read position for each log in `agent_output/.state/`.
 - **The agent has no network** (`network_mode: none`); it only reads and writes files.
 - **Piped commands are kept whole** (`cat /etc/passwd | head`).
@@ -217,6 +222,8 @@ docker compose down -v   # also delete the raw-log volume
 ## Known limitations
 
 - Each command runs in a fresh `bash -c`. Only a plain `cd` persists; variables, aliases and `cd` inside compound commands (`cd /tmp && …`) don't.
+- Commands typed in a shell started any other way (`python3 -c 'import pty; pty.spawn("/bin/bash")'`, `cd /tmp && bash`, `bash -s`) are not logged one by one; their trace arrives when that shell ends.
+- Inside a nested `sh`, commands still run under bash.
 - An attacker who guesses the log path can still append to or truncate the logs; they just can't read or delete them.
 - The attacker can find `strace` in the process list, a known honeypot tell.
 - Logs are not rotated.

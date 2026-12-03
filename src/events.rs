@@ -80,12 +80,12 @@ mod tests {
             session: "abc-1".into(),
             src_ip: Some("10.0.0.9".into()),
             src_port: Some(5555),
-            kind: EventKind::Command { cmd: "whoami".into(), cwd: "/home/attacker".into() },
+            kind: EventKind::Command { cmd: "whoami".into(), cwd: "/home/deploy".into() },
         };
         let json = serde_json::to_string(&e).unwrap();
         assert_eq!(
             json,
-            r#"{"ts":"2026-11-30T04:52:29.123456Z","session":"abc-1","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"whoami","cwd":"/home/attacker"}"#
+            r#"{"ts":"2026-11-30T04:52:29.123456Z","session":"abc-1","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"whoami","cwd":"/home/deploy"}"#
         );
         assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), e);
     }
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn session_events_round_trip_without_source() {
         for kind in [
-            EventKind::SessionStart { user: "attacker".into(), mode: SessionMode::Exec },
+            EventKind::SessionStart { user: "deploy".into(), mode: SessionMode::Exec },
             EventKind::SessionEnd { commands: 3 },
         ] {
             let e = Event { ts: now_rfc3339(), session: new_session_id(), src_ip: None, src_port: None, kind };

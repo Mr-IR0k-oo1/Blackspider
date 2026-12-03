@@ -36,34 +36,47 @@ RUN apt update && apt install -y \
 
 RUN mkdir /var/run/sshd
 
-# Create attacker user
-RUN useradd -m attacker && echo "attacker:password123" | chpasswd
-
-# Logs are write-only for the attacker: they can append, but not read, list or
-# delete them. Group 10001 is the agent's group, which reads them.
-RUN groupadd --gid 10001 telemetry && \
-    mkdir -p /honeypot/logs && \
-    touch /honeypot/logs/events.jsonl /honeypot/logs/syscalls.log && \
-    chown root:telemetry /honeypot/logs/events.jsonl /honeypot/logs/syscalls.log && \
-    chmod 0662 /honeypot/logs/events.jsonl /honeypot/logs/syscalls.log && \
-    chmod 0711 /honeypot/logs
-
-# Root-owned so the attacker cannot replace their own login shell.
-COPY --from=build /src/target/release/fake-shell /usr/local/bin/fake-shell
-RUN chmod 755 /usr/local/bin/fake-shell && usermod -s /usr/local/bin/fake-shell attacker
-
 # Host keys are generated on first start into a volume, not baked into the
-# image: every deployment gets its own keys and keeps them across rebuilds.
+# image. Mount the same volume in every decoy: they then look like one server,
+# and a fresh container triggers no host key warning.
+# Forwarded connections do not pass through fake-shell, so they would not be
+# logged.
 RUN rm -f /etc/ssh/ssh_host_* && \
     mkdir -p /var/lib/ssh-hostkeys && \
     printf '%s\n' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ed25519_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ecdsa_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_rsa_key' \
+        'AllowTcpForwarding no' \
+        'AllowStreamLocalForwarding no' \
         'LogLevel VERBOSE' \
-        > /etc/ssh/sshd_config.d/10-honeypot.conf
+        > /etc/ssh/sshd_config.d/10-server.conf
+
+# Logs are write-only for the intruder: they can append, but not read, list or
+# delete them. Group 10001 is the agent's group, which reads them.
+# The path must match DEFAULT_LOG_DIR in src/config.rs.
+RUN groupadd --gid 10001 telemetry && \
+    mkdir -p /var/log/sysstat && \
+    touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
+    chown root:telemetry /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
+    chmod 0662 /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
+    chmod 0711 /var/log/sysstat
+
+# The decoy's login. There is no default: every build must choose a password.
+# A build secret, so it stays out of the image history. Changing a secret does
+# not invalidate the build cache: rebuild with --no-cache to change the password.
+RUN --mount=type=secret,id=DECOY_SSH_PASSWORD,env=DECOY_SSH_PASSWORD \
+    test -n "$DECOY_SSH_PASSWORD" || { echo 'Set the DECOY_SSH_PASSWORD build secret' >&2; exit 1; }; \
+    useradd -m -s /usr/local/bin/bash deploy && \
+    printf 'deploy:%s\n' "$DECOY_SSH_PASSWORD" | chpasswd
+
+# Installed as `bash`, so the login shell in /etc/passwd looks normal. Root-owned
+# so the intruder cannot replace it. As root in the container, use /bin/bash:
+# plain `bash` is this program.
+COPY --from=build --chmod=755 /src/target/release/fake-shell /usr/local/bin/bash
 
 EXPOSE 22
 
 # -e: sshd's auth log (logins, failed passwords, source IPs) goes to `docker logs`.
-CMD ["/bin/sh", "-c", "for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N '' -f \"$k\"; done; exec /usr/sbin/sshd -D -e"]
+# flock: decoys that start together and share the key volume must not race.
+CMD ["/bin/sh", "-c", "flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D -e"]

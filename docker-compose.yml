@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: honeypot/Dockerfile
+      secrets:
+        - DECOY_SSH_PASSWORD
     container_name: honeypot
     # What the attacker sees in the prompt and in `hostname`.
     hostname: web-prod-01
@@ -14,7 +16,7 @@ services:
     networks:
       - honeynet
     volumes:
-      - honeypot_logs:/honeypot/logs
+      - honeypot_logs:/var/log/sysstat
       - honeypot_hostkeys:/var/lib/ssh-hostkeys
     mem_limit: 512m
     pids_limit: 100
@@ -36,7 +38,7 @@ services:
     # honeypot can reach it, and it can reach nothing.
     network_mode: none
     volumes:
-      - honeypot_logs:/honeypot/logs:ro
+      - honeypot_logs:/var/log/sysstat:ro
       - ./agent_output:/agent/output
     mem_limit: 1g
     security_opt:
@@ -47,6 +49,11 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+# Set it in the environment or in .env. The honeypot build fails without it.
+secrets:
+  DECOY_SSH_PASSWORD:
+    environment: DECOY_SSH_PASSWORD
 
 networks:
   honeynet:

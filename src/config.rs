@@ -9,6 +9,12 @@ fn path_from_env(var: &str, default: &str) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(default))
 }
 
+/// Where the honeypot writes its raw logs. Looks like an ordinary system folder,
+/// because an intruder can see it. The honeypot relies on this default: setting
+/// `BLACKSPIDER_LOG_DIR` in its container would show up in `env`.
+/// Keep in sync with `honeypot/Dockerfile` and `docker-compose.yml`.
+pub const DEFAULT_LOG_DIR: &str = "/var/log/sysstat";
+
 pub struct Paths {
     pub honeypot_events: PathBuf,
     pub honeypot_syscalls: PathBuf,
@@ -21,7 +27,7 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env() -> Self {
-        let log_dir = path_from_env("BLACKSPIDER_LOG_DIR", "/honeypot/logs");
+        let log_dir = path_from_env("BLACKSPIDER_LOG_DIR", DEFAULT_LOG_DIR);
         Self {
             honeypot_events: log_dir.join("events.jsonl"),
             honeypot_syscalls: log_dir.join("syscalls.log"),
@@ -59,5 +65,27 @@ impl Paths {
 
     pub fn intent_full(&self) -> PathBuf {
         self.output_dir.join("intent_full_output.jsonl")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_log_dir_does_not_reveal_the_honeypot() {
+        let log_dir = Paths::from_env().honeypot_events.display().to_string();
+        for tell in ["honeypot", "spider", "decoy", "trap"] {
+            assert!(!log_dir.contains(tell), "{log_dir} contains {tell:?}");
+        }
+    }
+
+    /// A mismatch loses all telemetry without an error.
+    #[test]
+    fn containers_use_the_default_log_dir() {
+        let dockerfile = include_str!("../honeypot/Dockerfile");
+        let compose = include_str!("../docker-compose.yml");
+        assert!(dockerfile.contains(&format!("mkdir -p {DEFAULT_LOG_DIR} ")));
+        assert_eq!(compose.matches(&format!("honeypot_logs:{DEFAULT_LOG_DIR}")).count(), 2);
     }
 }

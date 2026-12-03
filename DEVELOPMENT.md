@@ -67,7 +67,7 @@ docker compose logs -f honeypot         # sshd and shell activity
 Exercise the pipeline:
 
 ```bash
-ssh attacker@localhost -p 2222         # password: password123
+ssh deploy@localhost -p 2222           # password: DECOY_SSH_PASSWORD from .env
 # in the fake shell:
 whoami
 id
@@ -96,8 +96,8 @@ agent_output/intent_full_output.jsonl
 `cargo test` (and `cargo test --no-default-features` for the shell-only build) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling and the intent pipeline. After any change that affects runtime behaviour, also run this manual smoke test:
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
-2. Run `ssh attacker@localhost -p 2222` and log in with the default password.
-3. Run a known mix of commands: `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`.
+2. Run `ssh deploy@localhost -p 2222` and log in with the password from `.env`.
+3. Run a known mix of commands: `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`. Then run `bash`, `id`, `exit`: each must be logged as it is typed.
 4. Check the outputs:
    - `agent_output/clean_commands.log` holds only commands, one per line. The piped command stays whole and `dW5hbWU=` becomes `uname`.
    - `agent_output/clean_syscalls.log` holds `strace`-format lines.
@@ -105,18 +105,20 @@ agent_output/intent_full_output.jsonl
 5. Run `docker compose restart comm-agent` and confirm it picks up only **new** input: nothing already in `clean_commands.log` is appended again.
 6. Run `docker compose down -v` afterwards so no raw volumes are left behind.
 
-> Also check that two simultaneous SSH logins get different `session` ids in `clean_events.jsonl`, and that `docker exec honeypot su attacker -s /bin/cat /honeypot/logs/events.jsonl` is denied.
+> Also check that two simultaneous SSH logins get different `session` ids in `clean_events.jsonl`, and that `docker exec -u deploy honeypot cat /var/log/sysstat/events.jsonl` is denied.
 
 ---
 
 ## 5. Security requirements
 
-The honeypot **executes attacker commands for real** (`fake-shell` runs `bash -c "$cmd"`). It also ships an offensive toolbox (`nmap`, `netcat`, `tcpdump`, `build-essential`, `python3`, `git`). Treat it as a **compromised system by design**.
+The honeypot **executes attacker commands for real** (`fake-shell` runs `/bin/bash -c "$cmd"`). It also ships an offensive toolbox (`nmap`, `netcat`, `tcpdump`, `build-essential`, `python3`, `git`). Treat it as a **compromised system by design**.
 
 Mandatory guardrails:
 
 - **Never expose it publicly, and never deploy it on a personal network.** Run it inside an isolated VM with **outbound traffic restricted**.
-- Change the default credential (`attacker:password123` in `honeypot/Dockerfile`) for anything beyond throwaway testing.
+- Set `DECOY_SSH_PASSWORD` to a value used nowhere else. Anyone who can reach the SSH port is meant to guess it.
+- Don't push the honeypot image to a registry: it holds the decoy's password hash.
+- Inside `fake-shell`, run the real bash only as `/bin/bash` (`REAL_BASH`). Plain `bash` resolves to `fake-shell` itself and would recurse.
 - Grant the honeypot container no host-level privileges beyond `SYS_PTRACE`, and mount no host paths into it.
 - The comm-agent runs as non-root (UID 10001) and reads the honeypot volume read-only. Keep it that way.
 - Monitor disk usage: `strace` logs and JSONL output grow without rotation.

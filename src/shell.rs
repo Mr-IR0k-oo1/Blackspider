@@ -3,7 +3,11 @@
 //! Every command is logged as an [`Event`] to `events.jsonl`, then run with
 //! `bash -c` under `strace -f`; the trace is appended to `syscalls.log`.
 //! `cd` and `exit` are handled here so the working directory persists across
-//! commands, as it would in a real shell.
+//! commands, as it would in a real shell. So is a bare `bash` or `sh`: a real
+//! nested shell would hide its commands until it ended.
+//!
+//! The honeypot installs this program as `/usr/local/bin/bash`, which is ahead
+//! of the real one in `PATH`. Always run the real one as [`REAL_BASH`].
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, Read, Write};
@@ -19,6 +23,47 @@ use crate::events::{Event, EventKind, SessionMode, new_session_id, now_rfc3339, 
 /// produce hundreds of MB.
 pub const MAX_TRACE_BYTES: u64 = 4 * 1024 * 1024;
 
+pub const REAL_BASH: &str = "/bin/bash";
+
+// ---------------------------------------------------------------- launch
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Launch<'a> {
+    /// Login shell with a prompt.
+    Interactive,
+    /// `ssh host <cmd>`: sshd runs `shell -c <cmd>`.
+    Exec(&'a str),
+    /// Become the real bash, with the same arguments.
+    RealBash,
+}
+
+/// Decides what to do from the arguments after the program name. `traced` means
+/// a command we are already tracing started us (`bash x.sh`, `curl … | bash`):
+/// its syscalls are being recorded, and strace cannot trace a traced process.
+pub fn launch_mode(args: &[String], traced: bool) -> Launch<'_> {
+    if traced {
+        return Launch::RealBash;
+    }
+    match args {
+        [flag, cmd, ..] if flag == "-c" => Launch::Exec(cmd),
+        _ if args.iter().all(|a| is_bare_shell_flag(a)) => Launch::Interactive,
+        _ => Launch::RealBash,
+    }
+}
+
+/// Reads `TracerPid` from the contents of `/proc/self/status`.
+pub fn is_traced(proc_status: &str) -> bool {
+    proc_status
+        .lines()
+        .find_map(|l| l.strip_prefix("TracerPid:"))
+        .is_some_and(|pid| pid.trim() != "0")
+}
+
+/// Flags that still leave a shell reading commands from the terminal.
+fn is_bare_shell_flag(arg: &str) -> bool {
+    matches!(arg, "-i" | "-l" | "--login")
+}
+
 // ---------------------------------------------------------------- identity
 
 /// Who and where the shell claims to be, for the prompt.
@@ -33,7 +78,7 @@ impl Identity {
     pub fn from_env() -> Self {
         let user = std::env::var("USER")
             .or_else(|_| std::env::var("LOGNAME"))
-            .unwrap_or_else(|_| "attacker".into());
+            .unwrap_or_else(|_| "deploy".into());
         let host = fs::read_to_string("/etc/hostname")
             .ok()
             .map(|h| h.trim().to_owned())
@@ -63,14 +108,22 @@ pub fn display_dir(cwd: &Path, home: &Path) -> String {
 
 // ---------------------------------------------------------------- builtins
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellKind {
+    Bash,
+    Sh,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Builtin<'a> {
     Cd(Option<&'a str>),
     Exit,
+    /// A bare `bash` or `sh`.
+    Nested(ShellKind),
 }
 
-/// Recognises a plain `cd [dir]`, `exit` or `logout`. Anything with shell
-/// syntax (`cd /tmp && ls`) goes to bash unchanged.
+/// Recognises a plain `cd [dir]`, `exit`, `logout`, `bash` or `sh`. Anything
+/// with shell syntax (`cd /tmp && ls`) goes to bash unchanged.
 pub fn parse_builtin(cmd: &str) -> Option<Builtin<'_>> {
     let cmd = cmd.trim();
     let mut words = cmd.split_whitespace();
@@ -85,6 +138,12 @@ pub fn parse_builtin(cmd: &str) -> Option<Builtin<'_>> {
                 return None;
             }
             Some(Builtin::Cd(arg))
+        }
+        "bash" | "/bin/bash" | "/usr/bin/bash" | "/usr/local/bin/bash" => {
+            words.all(is_bare_shell_flag).then_some(Builtin::Nested(ShellKind::Bash))
+        }
+        "sh" | "/bin/sh" | "/usr/bin/sh" => {
+            words.all(|w| w != "--login" && is_bare_shell_flag(w)).then_some(Builtin::Nested(ShellKind::Sh))
         }
         _ => None,
     }
@@ -113,6 +172,23 @@ pub fn resolve_cd(arg: Option<&str>, cwd: &Path, home: &Path, prev: Option<&Path
 /// Runs one command in `cwd` and returns its syscall trace.
 pub trait Runner {
     fn run(&mut self, cmd: &str, cwd: &Path) -> io::Result<Vec<u8>>;
+}
+
+/// The trailing `bash` is `$0`, so errors read `bash: …` and not `/bin/bash: …`.
+fn real_bash_args(cmd: &str) -> [&str; 3] {
+    ["-c", cmd, "bash"]
+}
+
+fn real_bash_command(cmd: &str, cwd: &Path) -> Command {
+    let mut command = Command::new(REAL_BASH);
+    command.args(real_bash_args(cmd)).current_dir(cwd);
+    command
+}
+
+fn traced_command(trace: &Path, cmd: &str, cwd: &Path) -> Command {
+    let mut command = Command::new("strace");
+    command.arg("-f").arg("-o").arg(trace).arg(REAL_BASH).args(real_bash_args(cmd)).current_dir(cwd);
+    command
 }
 
 /// Runs `bash -c <cmd>` under `strace -f`, inheriting the terminal.
@@ -144,18 +220,11 @@ impl StraceRunner {
 impl Runner for StraceRunner {
     fn run(&mut self, cmd: &str, cwd: &Path) -> io::Result<Vec<u8>> {
         let trace = self.new_trace_file()?;
-        let status = Command::new("strace")
-            .arg("-f")
-            .arg("-o")
-            .arg(&trace)
-            .args(["bash", "-c", cmd])
-            .current_dir(cwd)
-            .status();
-        let result = match status {
+        let result = match traced_command(&trace, cmd, cwd).status() {
             Ok(_) => read_capped(&trace, MAX_TRACE_BYTES),
             // No strace available: still run the command, just untraced.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                Command::new("bash").args(["-c", cmd]).current_dir(cwd).status()?;
+                real_bash_command(cmd, cwd).status()?;
                 Ok(Vec::new())
             }
             Err(e) => Err(e),
@@ -191,15 +260,26 @@ fn append(path: &Path, data: &[u8]) -> Result<()> {
         .with_context(|| format!("appending to {}", path.display()))
 }
 
+/// What to go back to when a nested shell ends.
+struct Parent {
+    kind: ShellKind,
+    cwd: PathBuf,
+    prev_dir: Option<PathBuf>,
+}
+
 pub struct Shell {
+    /// Turn off when stdin is not a terminal, as bash does.
+    pub show_prompt: bool,
     events_log: PathBuf,
     syscalls_log: PathBuf,
     identity: Identity,
     session: String,
     src_ip: Option<String>,
     src_port: Option<u16>,
+    kind: ShellKind,
     cwd: PathBuf,
     prev_dir: Option<PathBuf>,
+    parents: Vec<Parent>,
     commands: usize,
 }
 
@@ -207,14 +287,17 @@ impl Shell {
     pub fn new(events_log: PathBuf, syscalls_log: PathBuf, identity: Identity, ssh_connection: &str, cwd: PathBuf) -> Self {
         let (src_ip, src_port) = parse_ssh_connection(ssh_connection);
         Self {
+            show_prompt: true,
             events_log,
             syscalls_log,
             identity,
             session: new_session_id(),
             src_ip,
             src_port,
+            kind: ShellKind::Bash,
             cwd,
             prev_dir: None,
+            parents: Vec::new(),
             commands: 0,
         }
     }
@@ -248,7 +331,35 @@ impl Shell {
         self.emit(EventKind::SessionEnd { commands: self.commands })
     }
 
-    /// Logs and runs one command. Returns `true` if the shell should exit.
+    fn prompt(&self) -> String {
+        match self.kind {
+            ShellKind::Bash => self.identity.prompt(&self.cwd),
+            ShellKind::Sh if self.identity.user == "root" => "# ".into(),
+            ShellKind::Sh => "$ ".into(),
+        }
+    }
+
+    fn enter_nested(&mut self, kind: ShellKind) {
+        self.parents.push(Parent {
+            kind: std::mem::replace(&mut self.kind, kind),
+            cwd: self.cwd.clone(),
+            prev_dir: self.prev_dir.clone(),
+        });
+    }
+
+    /// Returns to the parent shell, or returns `true` if there is none.
+    fn leave(&mut self, out: &mut impl Write) -> Result<bool> {
+        let Some(parent) = self.parents.pop() else { return Ok(true) };
+        if self.show_prompt && self.kind == ShellKind::Bash {
+            writeln!(out, "exit")?;
+        }
+        self.kind = parent.kind;
+        self.cwd = parent.cwd;
+        self.prev_dir = parent.prev_dir;
+        Ok(false)
+    }
+
+    /// Logs and runs one command. Returns `true` if the session should end.
     /// The command is logged before it runs, so it is captured even if it
     /// never returns.
     pub fn execute(&mut self, cmd: &str, runner: &mut impl Runner, out: &mut impl Write) -> Result<bool> {
@@ -256,7 +367,8 @@ impl Shell {
         self.emit(EventKind::Command { cmd: cmd.to_owned(), cwd: self.cwd.display().to_string() })?;
 
         match parse_builtin(cmd) {
-            Some(Builtin::Exit) => return Ok(true),
+            Some(Builtin::Exit) => return self.leave(out),
+            Some(Builtin::Nested(kind)) => self.enter_nested(kind),
             Some(Builtin::Cd(arg)) => {
                 match resolve_cd(arg, &self.cwd, &self.identity.home, self.prev_dir.as_deref()) {
                     Ok(dir) => {
@@ -281,33 +393,51 @@ impl Shell {
     /// Prompt → read → execute until EOF, `exit` or `logout`.
     pub fn interact(&mut self, input: &mut impl BufRead, out: &mut impl Write, runner: &mut impl Runner) -> Result<()> {
         self.start(SessionMode::Interactive)?;
+        self.read_commands(input, out, runner)?;
+        self.end()
+    }
+
+    fn read_commands(&mut self, input: &mut impl BufRead, out: &mut impl Write, runner: &mut impl Runner) -> Result<()> {
         let mut line = String::new();
         loop {
-            write!(out, "{}", self.identity.prompt(&self.cwd))?;
-            out.flush()?;
+            if self.show_prompt {
+                write!(out, "{}", self.prompt())?;
+                out.flush()?;
+            }
             line.clear();
             if input.read_line(&mut line)? == 0 {
-                writeln!(out)?;
-                break;
+                // Ctrl-D. A nested bash prints `exit` instead of a bare newline.
+                if self.show_prompt && (self.parents.is_empty() || self.kind == ShellKind::Sh) {
+                    writeln!(out)?;
+                }
+                if self.leave(out)? {
+                    return Ok(());
+                }
+                continue;
             }
             let cmd = line.trim_end_matches(['\r', '\n']);
             if cmd.trim().is_empty() {
                 continue;
             }
             match self.execute(cmd, runner, out) {
-                Ok(true) => break,
+                Ok(true) => return Ok(()),
                 Ok(false) => {}
                 // A failed run must not end the session; the attacker keeps their shell.
                 Err(e) => eprintln!("{e:#}"),
             }
         }
-        self.end()
     }
 
-    /// `ssh host <cmd>`: run a single command.
-    pub fn exec(&mut self, cmd: &str, runner: &mut impl Runner, out: &mut impl Write) -> Result<()> {
+    /// `ssh host <cmd>`: run a single command. If that is a bare shell
+    /// (`ssh host bash`), read commands until it ends.
+    pub fn exec(&mut self, cmd: &str, input: &mut impl BufRead, out: &mut impl Write, runner: &mut impl Runner) -> Result<()> {
         self.start(SessionMode::Exec)?;
-        let result = self.execute(cmd, runner, out).map(drop);
+        let mut result = self.execute(cmd, runner, out).map(drop);
+        if !self.parents.is_empty() {
+            // Nothing to return to: leaving this shell ends the session.
+            self.parents.clear();
+            result = self.read_commands(input, out, runner);
+        }
         self.end()?;
         result
     }
@@ -333,7 +463,7 @@ mod tests {
     }
 
     fn identity(home: &Path) -> Identity {
-        Identity { user: "attacker".into(), host: "web-01".into(), home: home.to_path_buf() }
+        Identity { user: "deploy".into(), host: "web-01".into(), home: home.to_path_buf() }
     }
 
     fn shell(dir: &Path) -> Shell {
@@ -357,10 +487,10 @@ mod tests {
 
     #[test]
     fn prompt_matches_bash() {
-        let id = identity(Path::new("/home/attacker"));
-        assert_eq!(id.prompt(Path::new("/home/attacker")), "attacker@web-01:~$ ");
-        assert_eq!(id.prompt(Path::new("/home/attacker/x")), "attacker@web-01:~/x$ ");
-        assert_eq!(id.prompt(Path::new("/tmp")), "attacker@web-01:/tmp$ ");
+        let id = identity(Path::new("/home/deploy"));
+        assert_eq!(id.prompt(Path::new("/home/deploy")), "deploy@web-01:~$ ");
+        assert_eq!(id.prompt(Path::new("/home/deploy/x")), "deploy@web-01:~/x$ ");
+        assert_eq!(id.prompt(Path::new("/tmp")), "deploy@web-01:/tmp$ ");
         let root = Identity { user: "root".into(), ..id };
         assert_eq!(root.prompt(Path::new("/root")), "root@web-01:/root# ");
         assert_eq!(display_dir(Path::new("/etc"), Path::new("/")), "/etc");
@@ -424,9 +554,56 @@ mod tests {
         assert!(ev.iter().all(|e| e.session == sh.session_id() && e.src_ip.as_deref() == Some("10.0.0.9")));
 
         let shown = String::from_utf8(out).unwrap();
-        assert!(shown.contains("attacker@web-01:~/sub$ "), "{shown}");
+        assert!(shown.contains("deploy@web-01:~/sub$ "), "{shown}");
         assert!(shown.contains("bash: cd: /nonexistent: No such file or directory"));
         assert_eq!(fs::read_to_string(dir.path().join("syscalls.log")).unwrap().lines().count(), 2);
+    }
+
+    fn commands(dir: &Path) -> Vec<String> {
+        events(dir)
+            .into_iter()
+            .filter_map(|e| match e.kind {
+                EventKind::Command { cmd, .. } => Some(cmd),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn nested_shell_commands_are_logged_one_by_one() {
+        for nested in ["bash", "sh", "/bin/bash", "/bin/sh", "bash -i", "bash --login"] {
+            let dir = tempfile::tempdir().unwrap();
+            let home = fs::canonicalize(dir.path()).unwrap();
+            let mut runner = FakeRunner(Vec::new());
+
+            let input = format!("{nested}\nwhoami\nexit\nid\nexit\nnever-run\n");
+            shell(dir.path()).interact(&mut io::Cursor::new(input), &mut Vec::new(), &mut runner).unwrap();
+
+            // The nested shell itself never reaches the runner, which would
+            // hide everything typed in it until it ends.
+            assert_eq!(runner.0, [("whoami".into(), home.clone()), ("id".into(), home)], "{nested}");
+            assert_eq!(commands(dir.path()), [nested, "whoami", "exit", "id", "exit"]);
+        }
+    }
+
+    #[test]
+    fn leaving_a_nested_shell_restores_the_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(dir.path()).unwrap();
+        fs::create_dir(home.join("sub")).unwrap();
+        let mut runner = FakeRunner(Vec::new());
+
+        let input = "bash\ncd sub\nls\nexit\nls\n";
+        shell(dir.path()).interact(&mut io::Cursor::new(input), &mut Vec::new(), &mut runner).unwrap();
+
+        assert_eq!(runner.0, [("ls".into(), home.join("sub")), ("ls".into(), home)]);
+    }
+
+    #[test]
+    fn shells_with_a_script_or_command_still_run_for_real() {
+        for cmd in ["bash x.sh", "bash -c id", "sh -c 'id'", "bash && id", "cat x | sh", "bashful"] {
+            assert_eq!(parse_builtin(cmd), None, "{cmd}");
+        }
     }
 
     #[test]
@@ -442,11 +619,93 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut sh = shell(dir.path());
         let mut runner = FakeRunner(Vec::new());
-        sh.exec("uname -a", &mut runner, &mut Vec::new()).unwrap();
+        sh.exec("uname -a", &mut io::empty(), &mut Vec::new(), &mut runner).unwrap();
         assert_eq!(runner.0.len(), 1);
         let ev = events(dir.path());
         assert!(matches!(ev[0].kind, EventKind::SessionStart { mode: SessionMode::Exec, .. }));
         assert_eq!(ev.len(), 3);
+    }
+
+    #[test]
+    fn exec_of_a_bare_shell_logs_what_is_typed_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut runner = FakeRunner(Vec::new());
+        let mut input = io::Cursor::new("whoami
+exit
+never-run
+");
+        shell(dir.path()).exec("bash", &mut input, &mut Vec::new(), &mut runner).unwrap();
+        assert_eq!(commands(dir.path()), ["bash", "whoami", "exit"]);
+        assert_eq!(runner.0.len(), 1);
+        assert_eq!(events(dir.path()).last().unwrap().kind, EventKind::SessionEnd { commands: 3 });
+    }
+
+    #[test]
+    fn nested_shells_show_their_own_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut out = Vec::new();
+        let input = "bash
+exit
+sh
+exit
+exit
+";
+        shell(dir.path()).interact(&mut io::Cursor::new(input), &mut out, &mut FakeRunner(Vec::new())).unwrap();
+        let bash = "deploy@web-01:~$ ";
+        // Typed text is echoed by the terminal, so it is not in `out`.
+        assert_eq!(String::from_utf8(out).unwrap(), format!("{bash}{bash}exit
+{bash}$ {bash}"));
+    }
+
+    #[test]
+    fn no_prompts_without_a_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sh = shell(dir.path());
+        sh.show_prompt = false;
+        let mut out = Vec::new();
+        sh.interact(&mut io::Cursor::new("bash
+id
+exit
+ls
+"), &mut out, &mut FakeRunner(Vec::new())).unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "");
+    }
+
+    #[test]
+    fn launches_like_bash() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // What sshd runs.
+        assert_eq!(launch_mode(&args(&[]), false), Launch::Interactive);
+        assert_eq!(launch_mode(&args(&["-c", "id"]), false), Launch::Exec("id"));
+        assert_eq!(launch_mode(&args(&["-l"]), false), Launch::Interactive);
+        // `bash x.sh` finds us first in PATH.
+        assert_eq!(launch_mode(&args(&["x.sh"]), false), Launch::RealBash);
+        // Started by a command we already trace: strace cannot be nested.
+        for a in [args(&[]), args(&["-c", "id"]), args(&["x.sh"])] {
+            assert_eq!(launch_mode(&a, true), Launch::RealBash);
+        }
+    }
+
+    #[test]
+    fn detects_a_tracer() {
+        assert!(is_traced("Name:	bash
+TracerPid:	42
+Uid:	1000
+"));
+        assert!(!is_traced("Name:	bash
+TracerPid:	0
+Uid:	1000
+"));
+        assert!(!is_traced(""));
+    }
+
+    /// `bash` in PATH is this program, so a relative name would recurse forever.
+    #[test]
+    fn commands_run_in_the_real_bash() {
+        let cmd = traced_command(Path::new("/tmp/t"), "id", Path::new("/"));
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, ["-f", "-o", "/tmp/t", "/bin/bash", "-c", "id", "bash"]);
+        assert_eq!(real_bash_command("id", Path::new("/")).get_program(), "/bin/bash");
     }
 
     #[test]

@@ -1,13 +1,16 @@
-//! Login shell for the honeypot's `attacker` account.
+//! Login shell for the honeypot's `deploy` account, installed there as
+//! `/usr/local/bin/bash`.
 //!
 //! Interactive logins get a prompt loop. `ssh host <cmd>` (sshd runs
-//! `shell -c <cmd>`) logs and runs that one command.
+//! `shell -c <cmd>`) logs and runs that one command. Any other use of `bash`
+//! becomes the real one; see [`launch_mode`].
 
-use std::{fs, io};
+use std::io::{self, IsTerminal};
+use std::{env, fs};
 
 use anyhow::Result;
 use blackspider::config::Paths;
-use blackspider::shell::{Identity, Shell, StraceRunner, ensure_log_dir};
+use blackspider::shell::{Identity, Launch, Shell, StraceRunner, ensure_log_dir, is_traced, launch_mode};
 
 /// Ctrl-C / Ctrl-\ should stop the running command, not the attacker's session.
 /// Installing a handler (rather than ignoring the signal) keeps the shell alive
@@ -30,26 +33,49 @@ fn survive_interrupts() -> Result<()> {
     Ok(())
 }
 
+/// Replaces this process with the real bash. Returns only on failure.
+#[cfg(unix)]
+fn become_real_bash() -> Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    let mut args = env::args_os();
+    let name = args.next().unwrap_or_else(|| "bash".into());
+    Err(std::process::Command::new(blackspider::shell::REAL_BASH).arg0(name).args(args).exec().into())
+}
+
+#[cfg(not(unix))]
+fn become_real_bash() -> Result<()> {
+    anyhow::bail!("only supported on Unix")
+}
+
 fn main() -> Result<()> {
+    // Lossy, because the arguments may not be UTF-8 (`bash caf\xe9.sh`).
+    let args: Vec<String> = env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let traced = is_traced(&fs::read_to_string("/proc/self/status").unwrap_or_default());
+    let launch = launch_mode(&args, traced);
+    if launch == Launch::RealBash {
+        return become_real_bash();
+    }
+
     let paths = Paths::from_env();
     if let Some(dir) = paths.honeypot_events.parent() {
         ensure_log_dir(dir)?;
     }
 
     let identity = Identity::from_env();
-    let cwd = std::env::current_dir()
+    let cwd = env::current_dir()
         .and_then(fs::canonicalize)
         .unwrap_or_else(|_| identity.home.clone());
-    let connection = std::env::var("SSH_CONNECTION").unwrap_or_default();
+    let connection = env::var("SSH_CONNECTION").unwrap_or_default();
     let mut shell = Shell::new(paths.honeypot_events, paths.honeypot_syscalls, identity, &connection, cwd);
-    let mut runner = StraceRunner::new(std::env::temp_dir());
+    let mut runner = StraceRunner::new(env::temp_dir());
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.as_slice() {
-        [flag, cmd, ..] if flag == "-c" => shell.exec(cmd, &mut runner, &mut io::stdout()),
-        _ => {
-            survive_interrupts()?;
-            shell.interact(&mut io::stdin().lock(), &mut io::stdout(), &mut runner)
-        }
+    shell.show_prompt = io::stdin().is_terminal();
+    let (mut input, mut out) = (io::stdin().lock(), io::stdout());
+
+    survive_interrupts()?;
+    match launch {
+        Launch::Exec(cmd) => shell.exec(cmd, &mut input, &mut out, &mut runner),
+        _ => shell.interact(&mut input, &mut out, &mut runner),
     }
 }
