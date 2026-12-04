@@ -56,6 +56,12 @@ export function SessionsView({
                     <span>{session.mode}</span>
                     <span>·</span>
                     <span>{session.commands.length} cmds</span>
+                    {session.detection_count > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>{session.detection_count} dets</span>
+                      </>
+                    )}
                   </div>
                   <div className="session-card__chain">
                     {session.progression.map((tid, idx) => (
@@ -124,6 +130,10 @@ export function SessionsView({
                       <div className="replay-step__top">
                         <time>{formatUtcTime(cmd.command_ts)}</time>
                         <code className="replay-step__cwd">{cmd.cwd}</code>
+                        {cmd.trace_status && <span className="mono-badge">{cmd.trace_status}</span>}
+                        {cmd.exit_code !== undefined && cmd.exit_code !== null && (
+                          <span className="mono-badge">exit {cmd.exit_code}</span>
+                        )}
                         {cmd.raw && (
                           <span className="decoded-badge">
                             <Binary size={11} aria-hidden="true" /> {cmd.encoding ?? "decoded"}

@@ -77,3 +77,22 @@ jobs:
 
       - name: Build comm-agent image (no private ML assets in assets/)
         run: docker build -f Dockerfile .
+
+  frontend-test-and-build:
+    name: Frontend Telemetry Tests & Build (Bun)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Run frontend unit & fixture schema tests
+        working-directory: frontend
+        run: bun test
+
+      - name: Build frontend console bundle
+        working-directory: frontend
+        run: bun run build

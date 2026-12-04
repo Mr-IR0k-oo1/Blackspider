@@ -158,7 +158,7 @@ Mandatory guardrails:
 
 ## 6. Known architectural debt
 
-- ML artifact provenance (training scripts) is not versioned.
+- The base embedding weights (`assets/models/minilm/`) must be supplied out-of-band (git-ignored), while classifier/transition training is versioned in Rust (`blackspider train-intent` + `data/intent_training_corpus.jsonl`).
 - Outbound egress containment relies on applying the Linux host firewall script (`deploy/egress-firewall.sh`) outside Docker Compose.
 - Commands run in a fresh `bash -c`, so only a plain `cd` persists between them.
 

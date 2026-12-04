@@ -100,6 +100,16 @@ Without them, the honeypot and the cleaner still run, but the intent worker stop
 
 **Embedding model.** A BERT-family SentenceTransformer folder, such as `sentence-transformers/all-MiniLM-L6-v2` from Hugging Face. It needs `config.json`, `tokenizer.json`, and `model.safetensors` (or `pytorch_model.bin`). Pooling, normalization and the maximum sequence length are read from `modules.json`, `1_Pooling/config.json` and `sentence_bert_config.json`.
 
+### Training the classifier & transition matrix in Rust
+
+Once `assets/models/minilm/` is present, BlackSpider builds and trains `assets/trained_models/classifier.json`, `assets/data/transition_matrix.json`, and `assets/data/enterprise-attack.json` natively in Rust using [`src/train.rs`](src/train.rs) and the labeled command/session corpus [`data/intent_training_corpus.jsonl`](data/intent_training_corpus.jsonl):
+
+```bash
+cargo run --release --locked --bin blackspider -- train-intent
+```
+
+This encodes commands directly with `EmbeddingModel` (Candle BERT, guaranteeing zero training/inference embedding drift), selects L2 regularization via 5-fold stratified cross-validation, fits the multinomial logistic regression classifier + Laplace-smoothed Markov transition matrix, and prints a JSON validation & smoke-test report.
+
 ### Classifier format
 
 `classifier.json` holds a linear (logistic-regression) model over the embedding vector:
@@ -330,6 +340,7 @@ blackspider analyst --output-dir ./agent_output         # live cleaned telemetry
   - `GET /api/v1/schema`, `/api/v1/snapshot`, `/api/v1/detections`, `/api/v1/sessions`, `/api/v1/auth-campaigns`, `/api/v1/source-ips`, `/api/v1/commands`, `/api/v1/network`, `/api/v1/traces/<command_id>`, `/api/v1/export.json`: all require constant-time `Authorization: Bearer <token>` (`401 Unauthorized` otherwise), support severity (`min_severity`, `severity`), `session_id`, `src_ip`, and text filtering, and download versioned filtered JSON snapshots (`blackspider-investigation-v1.json`).
   - Every `DetectionView` carries `resolved_evidence`, mapping every `supporting_event_ids` entry back to its exact `auth_event`, `command`, `syscall_line` (`clean_syscalls.jsonl#<cid>#L<n>`), or `network_attempt` record.
 - **No unauthenticated raw log exposure**: Raw honeypot logs (`GET /api/v1/raw/{events|syscalls|auth}`) remain disabled (`403 Forbidden`) by default, require both `--allow-raw-logs` (`BLACKSPIDER_ANALYST_ALLOW_RAW=1`) and valid Bearer auth, refuse symlinks, allowlist only `events`/`syscalls`/`auth`, and cap responses at 200 trailing lines.
+- **Rich React/Bun analyst workbench (`frontend/`)**: An optional local-first React UI (`(cd frontend && bun install --frozen-lockfile && bun dev)`) that binds `127.0.0.1` by default, parses all v1 `agent_output/*.jsonl` streams or `fixtures/analyst_sample/`, and can connect to `blackspider analyst` via Bearer token or import exported `blackspider-investigation-v1.json` snapshots.
 
 ## Decoy persona & simulation boundaries
 

@@ -70,8 +70,8 @@ export function ContainmentView() {
               <Lock size={16} aria-hidden="true" />
               <strong>honeypot_logs</strong>
             </div>
-            <span>/var/log/sysstat (events.jsonl &amp; syscalls.log)</span>
-            <code>0662 write-only to deploy · :ro to agent</code>
+            <span>/var/log/sysstat (events.jsonl, syscalls.jsonl &amp; auth.jsonl)</span>
+            <code>0662 events/syscalls · 0640 auth &amp; rotated · :ro to agent</code>
           </div>
 
           <ArrowRight size={18} className="arch-arrow" aria-hidden="true" />

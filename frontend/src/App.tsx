@@ -91,6 +91,9 @@ export function App() {
       source: dataset.source,
       host: dataset.hostLabel,
       sessions: dataset.sessions.length,
+      detections: dataset.detections,
+      network_attempts: dataset.networkAttempts,
+      auth_events: dataset.authEvents,
       events: dataset.events.map(({ raw_jsonl: _raw, ...rest }) => rest),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -142,7 +145,9 @@ export function App() {
                 <Icon size={17} aria-hidden="true" />
                 <span>{item.label}</span>
                 {item.id === "sessions" && <span className="nav-count">{activeSessionCount}</span>}
-                {item.id === "detections" && <span className="nav-count">{dataset.events.length}</span>}
+                {item.id === "detections" && (
+                  <span className="nav-count">{dataset.detections.length || dataset.events.length}</span>
+                )}
               </button>
             );
           })}
@@ -249,11 +254,21 @@ export function App() {
           )}
 
           {activeSection === "detections" && (
-            <DetectionsView events={dataset.events} onInspectEvent={setInspectedEvent} />
+            <DetectionsView
+              events={dataset.events}
+              detections={dataset.detections}
+              onInspectEvent={setInspectedEvent}
+              onOpenSession={openSession}
+            />
           )}
 
           {activeSection === "evidence" && (
-            <EvidenceView events={dataset.events} onInspectEvent={setInspectedEvent} />
+            <EvidenceView
+              events={dataset.events}
+              authEvents={dataset.authEvents}
+              networkAttempts={dataset.networkAttempts}
+              onInspectEvent={setInspectedEvent}
+            />
           )}
 
           {activeSection === "containment" && <ContainmentView />}

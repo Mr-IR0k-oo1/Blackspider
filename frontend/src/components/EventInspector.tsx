@@ -118,6 +118,23 @@ export function EventInspector({ event, onClose, onOpenSession }: EventInspector
                 <dt>Previous tactic</dt>
                 <dd><code>{event.previous_tactic ? `${event.previous_tactic} · ${tacticName(event.previous_tactic)}` : "Session start"}</code></dd>
               </div>
+              {event.command_id && (
+                <div>
+                  <dt>Command ID</dt>
+                  <dd><code>{event.command_id}</code></dd>
+                </div>
+              )}
+              {(event.exit_code !== undefined || event.duration_ms !== undefined || event.trace_status) && (
+                <div>
+                  <dt>Lifecycle &amp; trace</dt>
+                  <dd>
+                    <code>
+                      exit={event.exit_code ?? "?"} · {event.duration_ms ?? 0}ms · {event.trace_status ?? "captured"}
+                      {event.trace_truncated ? " (truncated)" : ""}
+                    </code>
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
 

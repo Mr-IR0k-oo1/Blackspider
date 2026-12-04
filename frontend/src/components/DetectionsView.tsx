@@ -1,14 +1,33 @@
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight, ShieldAlert } from "lucide-react";
 import { useMemo } from "react";
-import { tacticName, tacticTone } from "../data/sampleTelemetry";
-import type { CommandTelemetry } from "../types/telemetry";
+import { compareSeverity, formatUtcStamp, tacticName, tacticTone } from "../data/sampleTelemetry";
+import type { CommandTelemetry, DetectionRecord } from "../types/telemetry";
 
 interface DetectionsViewProps {
   events: CommandTelemetry[];
+  detections: DetectionRecord[];
   onInspectEvent: (event: CommandTelemetry) => void;
+  onOpenSession: (sessionId: string) => void;
 }
 
-export function DetectionsView({ events, onInspectEvent }: DetectionsViewProps) {
+export function DetectionsView({ events, detections, onInspectEvent, onOpenSession }: DetectionsViewProps) {
+  const orderedDetections = useMemo(
+    () =>
+      [...detections].sort(
+        (a, b) => compareSeverity(a.severity, b.severity) || b.confidence - a.confidence || b.ts.localeCompare(a.ts)
+      ),
+    [detections]
+  );
+
+  const eventByCmdId = useMemo(() => {
+    const map = new Map<string, CommandTelemetry>();
+    for (const ev of events) {
+      if (ev.command_id) map.set(ev.command_id, ev);
+      map.set(ev.id, ev);
+    }
+    return map;
+  }, [events]);
+
   const tacticCards = useMemo(() => {
     const map = new Map<
       string,
@@ -73,17 +92,89 @@ export function DetectionsView({ events, onInspectEvent }: DetectionsViewProps) 
   }, [events]);
 
   return (
-    <section className="detections-layout" aria-label="MITRE ATT&CK detections">
+    <section className="detections-layout" aria-label="Behavioral and MITRE ATT&CK detections">
       <div className="view-header">
         <div>
-          <h1>MITRE ATT&amp;CK intent detections</h1>
+          <h1>Behavioral rules &amp; MITRE ATT&amp;CK intent</h1>
           <p className="masthead__lede">
-            Aggregated tactic classifications, Markov transition probabilities, and Linux ATT&amp;CK techniques mapped
-            from <code>enterprise-attack.json</code>.
+            Correlated deterministic detections (<code>detections.jsonl</code>, pinned ATT&amp;CK Linux v15.1) paired
+            with command-level MiniLM tactic forecasts (<code>intent_output_log.jsonl</code>).
           </p>
         </div>
-        <span className="mono-badge">{techniques.length} techniques observed</span>
+        <span className="mono-badge">
+          {orderedDetections.length} rule detections · {techniques.length} techniques
+        </span>
       </div>
+
+      {orderedDetections.length > 0 && (
+        <article className="panel">
+          <div className="panel__head">
+            <div>
+              <h2>Deterministic behavioral detections</h2>
+              <p className="panel-explainer">
+                Multi-modality rules corroborating SSH auth, command lifecycles, <code>strace</code> traces, and
+                denied outbound network attempts.
+              </p>
+            </div>
+            <span className="mono-badge">
+              <ShieldAlert size={13} aria-hidden="true" /> {orderedDetections[0]?.mitre_data_version ?? "ATT&CK v15.1"}
+            </span>
+          </div>
+
+          <div className="technique-table">
+            {orderedDetections.map(det => {
+              const linkedCmd = det.evidence
+                .map(e => (e.command_id ? eventByCmdId.get(e.command_id) : eventByCmdId.get(e.event_id)))
+                .find((c): c is CommandTelemetry => Boolean(c));
+              return (
+                <div key={det.detection_id} className="technique-table__row">
+                  <div className="technique-table__info">
+                    <div className="technique-table__title">
+                      <span className={`severity severity--${det.severity}`}>{det.severity}</span>
+                      <code>{det.rule_id}</code>
+                      <strong>{det.title}</strong>
+                      <span className="mono-badge">
+                        {(det.confidence * 100).toFixed(0)}% · {det.confidence_tier}
+                      </span>
+                      {det.tactic_ids.map(tid => (
+                        <span key={tid} className="mono-badge">{tid}</span>
+                      ))}
+                      {det.technique_ids.map(tech => (
+                        <code key={tech}>{tech}</code>
+                      ))}
+                    </div>
+                    <p>{det.confidence_rationale}</p>
+                    <p className="muted-caption">
+                      {formatUtcStamp(det.ts)} · {det.campaign_key}
+                      {det.session_id ? ` · session ${det.session_id}` : ""} · {det.attribution_specificity}
+                    </p>
+                  </div>
+                  <div className="technique-table__commands">
+                    {linkedCmd && (
+                      <button
+                        type="button"
+                        className="quiet-button quiet-button--compact"
+                        onClick={() => onInspectEvent(linkedCmd)}
+                      >
+                        <code>{linkedCmd.cmd}</code>
+                      </button>
+                    )}
+                    {det.session_id && (
+                      <button
+                        type="button"
+                        className="quiet-button quiet-button--compact"
+                        onClick={() => onOpenSession(det.session_id!)}
+                      >
+                        <span>Session replay</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+      )}
 
       <div className="tactic-grid">
         {tacticCards.map(card => {
