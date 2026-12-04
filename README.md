@@ -14,6 +14,7 @@ BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It re
 | `clean_syscalls.jsonl` | Bounded `TraceEnvelope` JSONL chunks (`schema_version: 1`) tagged with `session_id` and `command_id` |
 | `network_attempts.jsonl` | Attempted outbound IPv4/IPv6 network syscalls (`connect`, `sendto`, `sendmsg`) correlated to `session_id` and `command_id` |
 | `auth_events.jsonl` | Versioned (`schema_version: 1`) failed/successful SSH logins, disconnects, and session-end records correlated with `fake-shell` session IDs |
+| `detections.jsonl` | Session- and campaign-level behavioral detections (`schema_version: 1`, pinned ATT&CK mappings, rule version, severity, calibrated confidence rationale, supporting event IDs) |
 | `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
 | `intent_full_output.jsonl` | Per command: the probability of every tactic |
 | `integrity_manifest.jsonl` | Hash-chained (and optional HMAC-SHA256) audit log of raw/output batches, rotations, prunes, and detected truncations |
@@ -42,7 +43,7 @@ One Cargo crate builds three binaries:
 |---|---|---|
 | `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Generates a durable `command_id` and logs `command` to `events.jsonl` **before** execution, runs `/bin/bash -c` under `strace -f` in a private `0700` temp dir, writes bounded `TraceEnvelope` chunks to `syscalls.jsonl`, and emits `command_end` with exit status, duration, and trace status. |
 | `auth-logger` | honeypot | Root-owned `/dev/log` syslog receiver (`0660 root:root`). Parses `sshd` auth/disconnect events into `auth.jsonl` (`0640 root:telemetry`), enforces raw size/age rotation & pruning (`0640` on rotated archives), writes `.storage_status.json`, and mirrors lines to stderr for `docker logs`. |
-| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` correlates shell/auth/syscall logs, enforces output retention, and seals batches in `integrity_manifest.jsonl`; `intent` runs the ML pipeline; `verify-integrity` and `storage` inspect chain integrity and disk usage. |
+| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` correlates shell/auth/syscall logs, evaluates deterministic behavioral rules into `detections.jsonl`, enforces output retention, and seals batches in `integrity_manifest.jsonl`; `intent` runs the ML pipeline; `verify-integrity`, `storage`, and `eval-detections` inspect chain integrity, disk usage, and rule benchmarks. |
 
 Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). These ML crates sit behind the default `agent` feature, so the honeypot image builds `fake-shell` without them.
 
@@ -284,6 +285,30 @@ The values are illustrative; real ones depend on your trained models.
 - **Encoded payloads are decoded only when they are the whole command.** `dW5hbWU=` becomes `uname`; `echo dW5hbWU=` is kept as typed.
 - **Partial log lines wait** for the next poll, and truncated logs are re-read from the start.
 - **A bad command doesn't stop the agent:** analysis errors are logged and skipped.
+
+## Behavioral detection, ATT&CK pinning & measurement
+
+Alongside isolated command embeddings (`intent_output_log.jsonl`, retained strictly as non-authoritative command-level context), `cleaner` runs a versioned (`RULE_ENGINE_VERSION = "1.0.0"`) deterministic rule layer ([`src/detect.rs`](src/detect.rs)) that correlates SSH auth, command lifecycles, `strace` process/file activity, and denied outbound network attempts into `agent_output/detections.jsonl`:
+
+- **Pinned MITRE ATT&CK taxonomy**: Rules resolve only against BlackSpider's version-controlled, SHA-256-verified STIX bundle [`data/mitre_attack_pinned_v15_1.json`](data/mitre_attack_pinned_v15_1.json) (`ATT&CK-Enterprise-Linux-v15.1`), never an untracked live feed.
+- **Conservative attribution**: Exact technique/subtechnique IDs are emitted only when concrete signals support them; ambiguous signals (such as an unknown binary triggering a denied outbound `connect`) emit `attribution_specificity: "tactic_only"` (`technique_ids: []`) rather than guessing a specific technique.
+- **Correlated rule families (`RULE_CATALOG`)**:
+  - Auth campaigns (300s window, event-timestamp driven): `BS-AUTH-001` Password Guessing (`T1110.001`), `BS-AUTH-002` Password Spraying (`T1110.003`), `BS-AUTH-003` Credential Stuffing (`T1110.004`), with compromise escalation when `Accepted` follows prior failures.
+  - Session behavior: `BS-DISC-001` Multi-Domain Discovery (`TA0007`), `BS-OBF-001` Encoded/Obfuscated Execution (`T1027.010`/`T1027`), `BS-EXEC-001` Shell Chaining & Interpreters (`T1059.004`/`T1059.006`/`T1059`), `BS-C2-001` Download/Callback (`TA0011`/`T1105`/`T1071.001`/`T1095`), `BS-PERS-001` Persistence Modification (`T1053.003`/`T1098.004`/`T1543.002`/`T1546.004`/`T1136.001`), `BS-CRED-001` Credential Access (`T1003.008`/`T1552.001`/`T1552.004`), `BS-LAT-001` Tunneling/Proxy/Lateral Movement (`T1572`/`T1090`/`T1021.004`), and `BS-IMP-001` Destructive Impact & Indicator Removal (`T1485`/`T1489`/`T1499.001`/`T1070.002`/`T1070.003`).
+
+### Measurement: precision, recall, calibration & blind spots
+
+Run the offline labeled scenario suite (`10` scenarios across all 9 attack domains plus benign developer/ops edge cases):
+
+```bash
+blackspider eval-detections   # outputs JSON precision, recall, FPR, and mean confidence scores
+```
+
+- **Confidence calibration**: Rules use monotonic multi-modality tiers (`Tentative < 0.70`, `Moderate 0.70..0.85`, `High >= 0.85`). Command-only indicators stay `Tentative`/`Moderate`, while `strace` `execve`/`openat` corroboration (`+0.08`) and denied outbound `NetworkAttempt` syscalls (`+0.12`) promote detections to `High`. Single failed logins, local loopback healthchecks (`127.0.0.1`), `crontab -l`, `.env.example`, and single `whoami`/`ls` checks are explicitly gated to prevent false positives.
+- **Known blind spots**:
+  - Commands inside SFTP (`Subsystem sftp`), scripts read via stdin/heredocs (`bash -s`), or subshells spawned via `python3 -c 'pty.spawn(...)'` bypass per-command parsing until shell exit (`TraceEnvelope` captures syscalls, not interactive subshell keystrokes).
+  - Traces truncated beyond 4 MiB or suppressed when `strace` is unavailable degrade trace corroboration cleanly (lowering rule confidence instead of fabricating evidence).
+  - Pre-auth SSH windows assume clock-ordered `auth.jsonl` records and track up to `2048` active source IPs / sessions in bounded memory.
 
 ## Decoy persona & simulation boundaries
 

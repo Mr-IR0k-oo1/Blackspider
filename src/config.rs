@@ -170,6 +170,10 @@ impl Paths {
         self.output_dir.join("auth_events.jsonl")
     }
 
+    pub fn detections(&self) -> PathBuf {
+        self.output_dir.join("detections.jsonl")
+    }
+
     pub fn intent_summary(&self) -> PathBuf {
         self.output_dir.join("intent_output_log.jsonl")
     }

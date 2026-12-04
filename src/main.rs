@@ -2,10 +2,11 @@
 //!
 //! ```text
 //! blackspider [run]             cleaner + intent listener (default)
-//! blackspider cleaner           honeypot events -> clean datasets
+//! blackspider cleaner           honeypot events -> clean datasets & behavioral detections
 //! blackspider intent            clean commands -> intent JSONL
 //! blackspider verify-integrity  verify manifest hash chain / HMAC & output batches
 //! blackspider storage           inspect raw + agent storage usage and retention policy
+//! blackspider eval-detections   evaluate behavioral rule precision, recall, & calibration
 //! ```
 
 use std::fs;
@@ -23,8 +24,11 @@ use blackspider::cleaner::{
     CommandCorrelator, clean_event, extract_network_attempt_for_command, parse_trace_envelope,
 };
 use blackspider::config::{LimitPolicy, Paths, RetentionConfig};
+use blackspider::detect::{
+    BehavioralDetector, ObservationBatch, built_in_scenarios, evaluate_scenarios,
+};
 use blackspider::embedding::EmbeddingModel;
-use blackspider::events::{CleanCommand, Event, EventKind, now_rfc3339};
+use blackspider::events::{CleanCommand, CommandLifecycleRecord, Event, EventKind, now_rfc3339};
 use blackspider::intent::IntentService;
 use blackspider::integrity::{
     IntegrityLedger, ManifestKind, load_integrity_key_from_env, verify_manifest,
@@ -107,7 +111,7 @@ fn open_ledger(paths: &Paths) -> Result<Arc<Mutex<IntegrityLedger>>> {
     Ok(Arc::new(Mutex::new(ledger)))
 }
 
-fn output_active_paths(paths: &Paths) -> [PathBuf; 8] {
+fn output_active_paths(paths: &Paths) -> [PathBuf; 9] {
     [
         paths.clean_commands(),
         paths.clean_events(),
@@ -115,6 +119,7 @@ fn output_active_paths(paths: &Paths) -> [PathBuf; 8] {
         paths.network_attempts(),
         paths.auth_events(),
         paths.clean_syscalls(),
+        paths.detections(),
         paths.intent_summary(),
         paths.intent_full(),
     ]
@@ -279,7 +284,7 @@ fn ingest_shell_events(
     auth_corr: &mut AuthCorrelator,
     cmd_corr: &mut CommandCorrelator,
     parsed: &mut Vec<Event>,
-    lifecycle_out: &mut Vec<String>,
+    lifecycle_records: &mut Vec<CommandLifecycleRecord>,
 ) {
     let mut malformed = 0usize;
     for line in lines {
@@ -291,10 +296,8 @@ fn ingest_shell_events(
                 if matches!(ev.kind, EventKind::SessionStart { .. }) {
                     auth_corr.on_shell_event(&ev);
                 }
-                if let Some(lifecycle) = cmd_corr.on_event(&ev)
-                    && let Ok(json) = serde_json::to_string(&lifecycle)
-                {
-                    lifecycle_out.push(json);
+                if let Some(lifecycle) = cmd_corr.on_event(&ev) {
+                    lifecycle_records.push(lifecycle);
                 }
                 parsed.push(ev);
             }
@@ -325,6 +328,7 @@ fn clean_once(
     auth: &mut Tailer,
     auth_corr: &mut AuthCorrelator,
     cmd_corr: &mut CommandCorrelator,
+    detector: &mut BehavioralDetector,
     ledger: &Arc<Mutex<IntegrityLedger>>,
     policy: &RetentionConfig,
     warned_high: &mut bool,
@@ -361,8 +365,8 @@ fn clean_once(
     }
 
     let mut parsed_events = Vec::new();
-    let mut lifecycle_out = Vec::new();
-    ingest_shell_events(&raw_events, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_out);
+    let mut lifecycle_records = Vec::new();
+    ingest_shell_events(&raw_events, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_records);
 
     if wait_for_session && has_unmatched_auth(&raw_auth, auth_corr) {
         for _ in 0..5 {
@@ -372,7 +376,7 @@ fn clean_once(
             if extra.is_empty() {
                 continue;
             }
-            ingest_shell_events(&extra, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_out);
+            ingest_shell_events(&extra, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_records);
             raw_events.extend(extra);
             if !has_unmatched_auth(&raw_auth, auth_corr) {
                 break;
@@ -390,21 +394,29 @@ fn clean_once(
         clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()),
         ledger,
     )?;
-    append_lines_sealed(&paths.command_telemetry(), lifecycle_out, ledger)?;
+    append_lines_sealed(
+        &paths.command_telemetry(),
+        lifecycle_records.iter().filter_map(|lc| serde_json::to_string(lc).ok()),
+        ledger,
+    )?;
 
+    let mut correlated_auth: Vec<AuthEvent> = Vec::with_capacity(raw_auth.len());
     let mut out_auth: Vec<String> = Vec::with_capacity(raw_auth.len());
     for a in raw_auth.drain(..) {
         let correlated = auth_corr.correlate_auth(a);
         if let Ok(line) = serde_json::to_string(&correlated) {
             out_auth.push(line);
         }
+        correlated_auth.push(correlated);
     }
     for ev in &parsed_events {
         if matches!(ev.kind, EventKind::SessionEnd { .. })
             && let Some(end_ev) = auth_corr.on_shell_event(ev)
-            && let Ok(line) = serde_json::to_string(&end_ev)
         {
-            out_auth.push(line);
+            if let Ok(line) = serde_json::to_string(&end_ev) {
+                out_auth.push(line);
+            }
+            correlated_auth.push(end_ev);
         }
     }
     append_lines_sealed(&paths.auth_events(), out_auth, ledger)?;
@@ -415,7 +427,9 @@ fn clean_once(
     record_raw_truncations(events, syscalls, auth, ledger)?;
     record_raw_batch("raw:syscalls.jsonl", "syscalls.jsonl", syscalls_start, &raw_traces, ledger)?;
 
+    let mut parsed_traces = Vec::new();
     let mut clean_traces = Vec::new();
+    let mut parsed_attempts = Vec::new();
     let mut attempts = Vec::new();
     let mut malformed_traces = 0usize;
     for line in raw_traces {
@@ -434,11 +448,13 @@ fn clean_once(
             ) && let Ok(json) = serde_json::to_string(&a)
             {
                 attempts.push(json);
+                parsed_attempts.push(a);
             }
         }
         if let Ok(json) = serde_json::to_string(&env) {
             clean_traces.push(json);
         }
+        parsed_traces.push(env);
     }
     if malformed_traces > 0 {
         eprintln!("[cleaner] skipped {malformed_traces} malformed trace envelope line(s)");
@@ -446,6 +462,21 @@ fn clean_once(
     append_lines_sealed(&paths.network_attempts(), attempts, ledger)?;
     append_lines_sealed(&paths.clean_syscalls(), clean_traces, ledger)?;
     syscalls.commit()?;
+
+    // Evaluate session- and campaign-level behavioral detections over all correlated streams.
+    let batch = ObservationBatch {
+        auth_events: &correlated_auth,
+        commands: &clean,
+        lifecycles: &lifecycle_records,
+        traces: &parsed_traces,
+        network_attempts: &parsed_attempts,
+    };
+    let detections = detector.evaluate_batch(&batch);
+    append_lines_sealed(
+        &paths.detections(),
+        detections.iter().filter_map(|d| serde_json::to_string(d).ok()),
+        ledger,
+    )?;
 
     let post_report = maintain_output_storage(paths, policy, ledger, warned_high, raw_halted_notified)?;
     Ok(post_report.writes_halted)
@@ -464,6 +495,7 @@ fn run_cleaner_with(
     let mut auth = tailer(paths, &paths.honeypot_auth, "auth.offset")?;
     let mut auth_corr = AuthCorrelator::default();
     let mut cmd_corr = CommandCorrelator::default();
+    let mut detector = BehavioralDetector::from_pinned_mitre()?;
     let mut warned_high = false;
     let mut raw_halted_notified = false;
     let mut last_maintenance = Instant::now();
@@ -492,6 +524,7 @@ fn run_cleaner_with(
                 &mut auth,
                 &mut auth_corr,
                 &mut cmd_corr,
+                &mut detector,
                 &ledger,
                 &policy,
                 &mut warned_high,
@@ -717,6 +750,12 @@ fn cmd_storage(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+fn cmd_eval_detections() -> Result<()> {
+    let metrics = evaluate_scenarios(&built_in_scenarios())?;
+    println!("{}", serde_json::to_string_pretty(&metrics)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cmd = std::env::args().nth(1);
     let paths = Paths::from_env();
@@ -726,8 +765,9 @@ fn main() -> Result<()> {
         Some("intent") => run_intent(&paths),
         Some("verify-integrity") => cmd_verify_integrity(&paths),
         Some("storage") => cmd_storage(&paths),
+        Some("eval-detections") => cmd_eval_detections(),
         Some(other) => bail!(
-            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, or storage"
+            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, storage, or eval-detections"
         ),
     }
 }
@@ -821,6 +861,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let ledger = open_ledger(&paths).unwrap();
         let policy = RetentionConfig::default();
         let mut warned = false;
@@ -833,6 +874,7 @@ mod tests {
             &mut auth,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut detector,
             &ledger,
             &policy,
             &mut warned,
@@ -891,7 +933,15 @@ mod tests {
         assert_eq!(net_val["dst_ip"], "1.1.1.1");
         let _ = std::mem::size_of::<NetworkAttempt>();
 
-        // Verify chained manifest and storage_status.json.
+        // Verify chained manifest, behavioral detections, and storage_status.json.
+        let dets: Vec<blackspider::detect::DetectionRecord> = fs::read_to_string(paths.detections())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert!(dets.iter().any(|d| d.rule_id == "BS-OBF-001" && d.supporting_event_ids.contains(&"sess-99-c0001".to_owned())));
+        assert!(dets.iter().any(|d| d.rule_id == "BS-C2-001" && d.session_id.as_deref() == Some("sess-99") && d.campaign_key == "src:10.0.0.9"));
+
         let report = verify_manifest(&paths.output_dir, &paths.integrity_manifest(), None).unwrap();
         assert!(report.entries_checked >= 6);
         assert!(report.batches_verified >= 5);
@@ -918,6 +968,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let mut warned = false;
         let mut raw_warned = false;
 
@@ -950,6 +1001,7 @@ mod tests {
                 &mut auth,
                 &mut auth_corr,
                 &mut cmd_corr,
+                &mut detector,
                 &ledger,
                 &policy,
                 &mut warned,
@@ -981,6 +1033,7 @@ mod tests {
             &mut auth,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut detector,
             &ledger,
             &policy,
             &mut warned,
@@ -1009,7 +1062,7 @@ mod tests {
         let paths = test_paths(dir.path());
 
         // Pre-fill output_dir past budget so halt_writes triggers immediately.
-        fs::write(paths.output_dir.join("seed.dat"), vec![b'z'; 5000]).unwrap();
+        fs::write(paths.output_dir.join("seed.dat"), vec![b'z'; 10000]).unwrap();
         fs::write(
             &paths.honeypot_events,
             concat!(
@@ -1023,8 +1076,8 @@ mod tests {
             max_file_bytes: 1024,
             max_rotated_files: 2,
             max_age_secs: 3600,
-            raw_max_total_bytes: 4096,
-            output_max_total_bytes: 4096,
+            raw_max_total_bytes: 8192,
+            output_max_total_bytes: 8192,
             limit_policy: LimitPolicy::HaltWrites,
         };
 
@@ -1033,6 +1086,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let ledger = open_ledger(&paths).unwrap();
         let mut warned = false;
         let mut raw_warned = false;
@@ -1044,6 +1098,7 @@ mod tests {
             &mut auth,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut detector,
             &ledger,
             &policy,
             &mut warned,
@@ -1064,6 +1119,7 @@ mod tests {
             &mut auth,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut detector,
             &ledger,
             &policy,
             &mut warned,

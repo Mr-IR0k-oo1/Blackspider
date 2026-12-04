@@ -90,6 +90,7 @@ agent_output/clean_events.jsonl
 agent_output/command_telemetry.jsonl
 agent_output/clean_syscalls.jsonl
 agent_output/auth_events.jsonl
+agent_output/detections.jsonl
 agent_output/network_attempts.jsonl
 agent_output/intent_output_log.jsonl
 agent_output/intent_full_output.jsonl
@@ -119,6 +120,7 @@ agent_output/storage_status.json
    - `agent_output/clean_syscalls.jsonl` holds structured `TraceEnvelope` lines tagged with exact `session_id` and `command_id`.
    - `agent_output/auth_events.jsonl` correlates `auth_success`, `disconnected`, and `session_end` to `fake-shell` `session_id`s.
    - `agent_output/network_attempts.jsonl` records attempted `AF_INET`/`AF_INET6` `connect`/`sendto`/`sendmsg` syscalls tagged with `session_id` and `command_id`.
+   - `agent_output/detections.jsonl` records session/campaign detections with `rule_id`, `rule_version`, `mitre_data_version`, `severity`, `confidence_rationale`, `supporting_event_ids`, pinned ATT&CK IDs, and `campaign_key` (verify benchmark metrics offline with `blackspider eval-detections`).
    - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command.
 5. **Concurrent session non-mixing**: Open two simultaneous SSH sessions and execute `ls -la /usr` in session A and `find /etc -maxdepth 2` in session B at the same time. Confirm `clean_syscalls.jsonl` and `command_telemetry.jsonl` keep distinct `session_id` and `command_id` tags with zero cross-session mixing, and private `/tmp/bs-sess-*` dirs are `0700` and removed on exit.
 6. **Large trace truncation**: Run a noisy command producing >4 MiB of `strace` output (e.g. `python3 -c 'import os; [os.stat("/etc/passwd") for _ in range(30000)]'`) and verify `command_telemetry.jsonl` records `trace_status: "truncated"`, `trace_truncated: true`, and `trace_bytes > 4194304`.

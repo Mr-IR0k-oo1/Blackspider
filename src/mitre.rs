@@ -10,6 +10,12 @@ use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::integrity::sha256_hex;
+
+pub const PINNED_MITRE_VERSION: &str = "ATT&CK-Enterprise-Linux-v15.1";
+pub const PINNED_MITRE_SHA256: &str = "87e8d93288938914e343a5327abf1f117fb45ed1986138888f3eb2bd3fad0c85";
+const PINNED_MITRE_JSON: &str = include_str!("../data/mitre_attack_pinned_v15_1.json");
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Tactic {
     pub name: String,
@@ -67,6 +73,21 @@ fn push_unique(list: &mut Vec<String>, item: &str) {
 }
 
 impl MitreData {
+    /// Loads BlackSpider's pinned, version-controlled ATT&CK Enterprise Linux slice
+    /// and verifies its embedded SHA-256 digest before parsing (never uses a live feed).
+    pub fn pinned() -> Result<Self> {
+        let normalized = PINNED_MITRE_JSON.replace("\r\n", "\n");
+        let digest = sha256_hex(normalized.as_bytes());
+        if digest != PINNED_MITRE_SHA256 {
+            bail!(
+                "pinned MITRE ATT&CK bundle checksum mismatch: expected {}, got {digest}",
+                PINNED_MITRE_SHA256
+            );
+        }
+        let bundle: Value = serde_json::from_str(&normalized).context("parsing pinned MITRE bundle")?;
+        Self::from_bundle(&bundle)
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("MITRE file not found at {}", path.display()))?;
@@ -167,6 +188,14 @@ impl MitreData {
     pub fn tactics_for_technique(&self, technique_id: &str) -> &[String] {
         self.technique_to_tactic.get(technique_id).map_or(&[], Vec::as_slice)
     }
+
+    pub fn has_tactic(&self, tactic_id: &str) -> bool {
+        self.tactics.contains_key(tactic_id)
+    }
+
+    pub fn has_technique(&self, technique_id: &str) -> bool {
+        self.techniques.contains_key(technique_id)
+    }
 }
 
 #[cfg(test)]
@@ -240,5 +269,17 @@ mod tests {
     #[test]
     fn rejects_non_bundles() {
         assert!(MitreData::from_bundle(&json!({ "type": "nope" })).is_err());
+    }
+
+    #[test]
+    fn pinned_mitre_bundle_verifies_sha256_and_loads_cleanly() {
+        let m = MitreData::pinned().unwrap();
+        assert!(m.has_tactic("TA0006"));
+        assert!(m.has_tactic("TA0007"));
+        assert!(m.has_tactic("TA0040"));
+        assert!(m.has_technique("T1110.003"));
+        assert!(m.has_technique("T1053.003"));
+        assert!(m.has_technique("T1021.004"));
+        assert!(m.has_technique("T1485"));
     }
 }

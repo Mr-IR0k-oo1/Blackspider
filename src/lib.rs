@@ -11,6 +11,7 @@ pub mod auth;
 pub mod classifier;
 pub mod cleaner;
 pub mod config;
+pub mod detect;
 #[cfg(feature = "agent")]
 pub mod embedding;
 pub mod events;
