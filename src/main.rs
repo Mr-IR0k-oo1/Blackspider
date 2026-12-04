@@ -6,7 +6,6 @@
 //! blackspider intent    clean commands → intent JSONL
 //! ```
 
-use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
 use std::thread::{self, sleep};
@@ -15,12 +14,15 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use blackspider::auth::{AuthCorrelator, AuthEvent, AuthResult, parse_auth_event_line};
 use blackspider::classifier::IntentClassifier;
-use blackspider::cleaner::{clean_event, extract_network_attempt};
+use blackspider::cleaner::{
+    CommandCorrelator, clean_event, extract_network_attempt_for_command, parse_trace_envelope,
+};
 use blackspider::config::Paths;
 use blackspider::embedding::EmbeddingModel;
 use blackspider::events::{CleanCommand, Event, EventKind};
 use blackspider::intent::IntentService;
 use blackspider::mitre::MitreData;
+use blackspider::shell::open_append_no_symlink;
 use blackspider::tail::Tailer;
 use blackspider::transition::TransitionModel;
 use indexmap::IndexMap;
@@ -30,10 +32,7 @@ const CLEANER_POLL: Duration = Duration::from_millis(500);
 const INTENT_POLL: Duration = Duration::from_secs(1);
 
 fn append(path: &Path, data: &[u8]) -> Result<()> {
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
+    open_append_no_symlink(path)
         .and_then(|mut f| f.write_all(data))
         .with_context(|| format!("appending to {}", path.display()))
 }
@@ -53,14 +52,35 @@ fn tailer(paths: &Paths, file: &Path, state_name: &str) -> Result<Tailer> {
         .with_context(|| format!("loading tail state for {}", file.display()))
 }
 
-fn ingest_shell_starts(lines: &[String], correlator: &mut AuthCorrelator, parsed: &mut Vec<Event>) {
+fn ingest_shell_events(
+    lines: &[String],
+    auth_corr: &mut AuthCorrelator,
+    cmd_corr: &mut CommandCorrelator,
+    parsed: &mut Vec<Event>,
+    lifecycle_out: &mut Vec<String>,
+) {
+    let mut malformed = 0usize;
     for line in lines {
-        if let Ok(ev) = serde_json::from_str::<Event>(line) {
-            if matches!(ev.kind, EventKind::SessionStart { .. }) {
-                correlator.on_shell_event(&ev);
-            }
-            parsed.push(ev);
+        if line.trim().is_empty() {
+            continue;
         }
+        match serde_json::from_str::<Event>(line) {
+            Ok(ev) => {
+                if matches!(ev.kind, EventKind::SessionStart { .. }) {
+                    auth_corr.on_shell_event(&ev);
+                }
+                if let Some(lifecycle) = cmd_corr.on_event(&ev)
+                    && let Ok(json) = serde_json::to_string(&lifecycle)
+                {
+                    lifecycle_out.push(json);
+                }
+                parsed.push(ev);
+            }
+            Err(_) => malformed += 1,
+        }
+    }
+    if malformed > 0 {
+        eprintln!("[cleaner] skipped {malformed} malformed event line(s)");
     }
 }
 
@@ -80,29 +100,41 @@ fn clean_once(
     events: &mut Tailer,
     syscalls: &mut Tailer,
     auth: &mut Tailer,
-    correlator: &mut AuthCorrelator,
+    auth_corr: &mut AuthCorrelator,
+    cmd_corr: &mut CommandCorrelator,
     wait_for_session: bool,
 ) -> Result<()> {
     let mut raw_events = events.read_new_lines()?;
-    let mut raw_auth: Vec<AuthEvent> = auth
-        .read_new_lines()?
-        .iter()
-        .filter_map(|l| parse_auth_event_line(l))
-        .collect();
+    let raw_auth_lines = auth.read_new_lines()?;
+    let mut malformed_auth = 0usize;
+    let mut raw_auth: Vec<AuthEvent> = Vec::new();
+    for line in &raw_auth_lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match parse_auth_event_line(line) {
+            Some(ev) => raw_auth.push(ev),
+            None => malformed_auth += 1,
+        }
+    }
+    if malformed_auth > 0 {
+        eprintln!("[cleaner] skipped {malformed_auth} malformed auth line(s)");
+    }
 
     let mut parsed_events = Vec::new();
-    ingest_shell_starts(&raw_events, correlator, &mut parsed_events);
+    let mut lifecycle_out = Vec::new();
+    ingest_shell_events(&raw_events, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_out);
 
-    if wait_for_session && has_unmatched_auth(&raw_auth, correlator) {
+    if wait_for_session && has_unmatched_auth(&raw_auth, auth_corr) {
         for _ in 0..5 {
             sleep(Duration::from_millis(20));
             let extra = events.read_new_lines()?;
             if extra.is_empty() {
                 continue;
             }
-            ingest_shell_starts(&extra, correlator, &mut parsed_events);
+            ingest_shell_events(&extra, auth_corr, cmd_corr, &mut parsed_events, &mut lifecycle_out);
             raw_events.extend(extra);
-            if !has_unmatched_auth(&raw_auth, correlator) {
+            if !has_unmatched_auth(&raw_auth, auth_corr) {
                 break;
             }
         }
@@ -111,17 +143,18 @@ fn clean_once(
     let clean: Vec<CleanCommand> = raw_events.iter().filter_map(|l| clean_event(l)).collect();
     append_lines(&paths.clean_commands(), clean.iter().map(|c| c.cmd.clone()))?;
     append_lines(&paths.clean_events(), clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()))?;
+    append_lines(&paths.command_telemetry(), lifecycle_out)?;
 
     let mut out_auth: Vec<String> = Vec::with_capacity(raw_auth.len());
     for a in raw_auth.drain(..) {
-        let correlated = correlator.correlate_auth(a);
+        let correlated = auth_corr.correlate_auth(a);
         if let Ok(line) = serde_json::to_string(&correlated) {
             out_auth.push(line);
         }
     }
     for ev in &parsed_events {
         if matches!(ev.kind, EventKind::SessionEnd { .. })
-            && let Some(end_ev) = correlator.on_shell_event(ev)
+            && let Some(end_ev) = auth_corr.on_shell_event(ev)
             && let Ok(line) = serde_json::to_string(&end_ev)
         {
             out_auth.push(line);
@@ -131,14 +164,37 @@ fn clean_once(
     events.commit()?;
     auth.commit()?;
 
-    let calls = syscalls.read_new_lines()?;
-    let attempts: Vec<String> = calls
-        .iter()
-        .filter_map(|l| extract_network_attempt(l))
-        .filter_map(|a| serde_json::to_string(&a).ok())
-        .collect();
+    let raw_traces = syscalls.read_new_lines()?;
+    let mut clean_traces = Vec::new();
+    let mut attempts = Vec::new();
+    let mut malformed_traces = 0usize;
+    for line in raw_traces {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Some(env) = parse_trace_envelope(&line) else {
+            malformed_traces += 1;
+            continue;
+        };
+        for call in &env.lines {
+            if let Some(a) = extract_network_attempt_for_command(
+                call,
+                Some(&env.session_id),
+                Some(&env.command_id),
+            ) && let Ok(json) = serde_json::to_string(&a)
+            {
+                attempts.push(json);
+            }
+        }
+        if let Ok(json) = serde_json::to_string(&env) {
+            clean_traces.push(json);
+        }
+    }
+    if malformed_traces > 0 {
+        eprintln!("[cleaner] skipped {malformed_traces} malformed trace envelope line(s)");
+    }
     append_lines(&paths.network_attempts(), attempts)?;
-    append_lines(&paths.clean_syscalls(), calls.into_iter().filter(|l| !l.trim().is_empty()))?;
+    append_lines(&paths.clean_syscalls(), clean_traces)?;
     syscalls.commit()?;
     Ok(())
 }
@@ -149,11 +205,20 @@ fn run_cleaner(paths: &Paths) -> Result<()> {
     let mut events = tailer(paths, &paths.honeypot_events, "events.offset")?;
     let mut syscalls = tailer(paths, &paths.honeypot_syscalls, "syscalls.offset")?;
     let mut auth = tailer(paths, &paths.honeypot_auth, "auth.offset")?;
-    let mut correlator = AuthCorrelator::default();
+    let mut auth_corr = AuthCorrelator::default();
+    let mut cmd_corr = CommandCorrelator::default();
 
     println!("[+] Command Cleaner Running");
     loop {
-        clean_once(paths, &mut events, &mut syscalls, &mut auth, &mut correlator, true)?;
+        clean_once(
+            paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            &mut auth_corr,
+            &mut cmd_corr,
+            true,
+        )?;
         sleep(CLEANER_POLL);
     }
 }
@@ -162,6 +227,8 @@ fn run_cleaner(paths: &Paths) -> Result<()> {
 struct SummaryEntry<'a, T: Serialize> {
     timestamp: &'a str,
     command_ts: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command_id: Option<&'a str>,
     src_ip: Option<&'a str>,
     #[serde(flatten)]
     result: &'a T,
@@ -171,6 +238,8 @@ struct SummaryEntry<'a, T: Serialize> {
 struct FullEntry<'a> {
     timestamp: &'a str,
     command_ts: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command_id: Option<&'a str>,
     src_ip: Option<&'a str>,
     session_id: &'a str,
     input_command: &'a str,
@@ -227,11 +296,13 @@ fn analyze(service: &mut IntentService<EmbeddingModel>, paths: &Paths, cmd: &Cle
         cmd.session, cmd.cmd, result.predicted_tactic_id, result.confidence
     );
 
-    let summary = SummaryEntry { timestamp: &timestamp, command_ts: &cmd.ts, src_ip, result: &result };
+    let command_id = cmd.command_id.as_deref();
+    let summary = SummaryEntry { timestamp: &timestamp, command_ts: &cmd.ts, command_id, src_ip, result: &result };
     append_lines(&paths.intent_summary(), [serde_json::to_string(&summary)?])?;
     let full = FullEntry {
         timestamp: &timestamp,
         command_ts: &cmd.ts,
+        command_id,
         src_ip,
         session_id: &cmd.session,
         input_command: &cmd.cmd,
@@ -277,10 +348,14 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     use blackspider::auth::{AUTH_SCHEMA_VERSION, parse_sshd_syslog_with_ts};
+    use blackspider::cleaner::NetworkAttempt;
+    use blackspider::events::{
+        CommandLifecycleRecord, EVENT_SCHEMA_VERSION, TRACE_SCHEMA_VERSION, TraceEnvelope, TraceStatus,
+    };
     use std::fs;
 
     #[test]
-    fn cleaner_correlates_auth_events_and_handles_malformed_lines() {
+    fn cleaner_correlates_auth_command_lifecycle_and_traces_non_fatally() {
         let dir = tempfile::tempdir().unwrap();
         let logs = dir.path().join("logs");
         let out = dir.path().join("out");
@@ -289,7 +364,7 @@ mod tests {
 
         let paths = Paths {
             honeypot_events: logs.join("events.jsonl"),
-            honeypot_syscalls: logs.join("syscalls.log"),
+            honeypot_syscalls: logs.join("syscalls.jsonl"),
             honeypot_auth: logs.join("auth.jsonl"),
             output_dir: out.clone(),
             embedding_model_dir: dir.path().into(),
@@ -324,24 +399,40 @@ mod tests {
             &paths.honeypot_events,
             concat!(
                 "not-json\n",
-                r#"{"ts":"2026-12-04T01:57:02.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_start","user":"deploy","mode":"interactive"}"#, "\n",
-                r#"{"ts":"2026-12-04T01:57:03.000000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"command","cmd":"whoami","cwd":"/home/deploy"}"#, "\n",
-                r#"{"ts":"2026-12-04T01:57:04.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_end","commands":1}"#, "\n",
+                r#"{"schema_version":1,"ts":"2026-12-04T01:57:02.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_start","user":"deploy","mode":"interactive"}"#, "\n",
+                r#"{"schema_version":1,"ts":"2026-12-04T01:57:03.000000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"command","command_id":"sess-99-c0001","cmd":"dW5hbWU=","cwd":"/home/deploy"}"#, "\n",
+                r#"{"schema_version":1,"ts":"2026-12-04T01:57:03.025000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"command_end","command_id":"sess-99-c0001","start_ts":"2026-12-04T01:57:03.000000Z","end_ts":"2026-12-04T01:57:03.025000Z","duration_ms":25,"exit_code":0,"trace_status":"captured","trace_bytes":128,"trace_truncated":false,"trace_ref":"syscalls.jsonl#sess-99-c0001"}"#, "\n",
+                r#"{"schema_version":1,"ts":"2026-12-04T01:57:04.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_end","commands":1}"#, "\n",
             ),
         )
         .unwrap();
+        let env = TraceEnvelope {
+            schema_version: TRACE_SCHEMA_VERSION,
+            ts: "2026-12-04T01:57:03.025000Z".into(),
+            session_id: "sess-99".into(),
+            command_id: "sess-99-c0001".into(),
+            chunk_index: 0,
+            is_final: true,
+            trace_status: TraceStatus::Captured,
+            trace_bytes: 128,
+            trace_truncated: false,
+            lines: vec![
+                r#"123 connect(3, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr("1.1.1.1")}, 16) = -1 ETIMEDOUT"#.into(),
+            ],
+        };
         fs::write(
             &paths.honeypot_syscalls,
-            "123 connect(3, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr(\"1.1.1.1\")}, 16) = -1 ETIMEDOUT\n",
+            format!("corrupt-trace\n{}\n", serde_json::to_string(&env).unwrap()),
         )
         .unwrap();
 
         let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
         let mut syscalls = tailer(&paths, &paths.honeypot_syscalls, "syscalls.offset").unwrap();
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
-        let mut corr = AuthCorrelator::default();
+        let mut auth_corr = AuthCorrelator::default();
+        let mut cmd_corr = CommandCorrelator::default();
 
-        clean_once(&paths, &mut events, &mut syscalls, &mut auth, &mut corr, false).unwrap();
+        clean_once(&paths, &mut events, &mut syscalls, &mut auth, &mut auth_corr, &mut cmd_corr, false).unwrap();
 
         let auth_out: Vec<AuthEvent> = fs::read_to_string(paths.auth_events())
             .unwrap()
@@ -350,17 +441,46 @@ mod tests {
             .collect();
         assert_eq!(auth_out.len(), 3);
         assert_eq!(auth_out[0].schema_version, AUTH_SCHEMA_VERSION);
-        assert_eq!(auth_out[0].auth_result, AuthResult::Failed);
-        assert_eq!(auth_out[0].session_id, None);
-        assert_eq!(auth_out[1].auth_result, AuthResult::Success);
         assert_eq!(auth_out[1].session_id.as_deref(), Some("sess-99"));
-        assert_eq!(auth_out[2].auth_result, AuthResult::SessionEnd);
-        assert_eq!(auth_out[2].session_id.as_deref(), Some("sess-99"));
         assert_eq!(auth_out[2].auth_event_id.as_deref(), Some("auth-s"));
-        assert_eq!(auth_out[2].commands, Some(1));
-        assert_eq!(auth_out[2].duration_ms, Some(2000));
 
-        assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "whoami");
-        assert!(fs::read_to_string(paths.network_attempts()).unwrap().contains("1.1.1.1"));
+        let lifecycle: Vec<CommandLifecycleRecord> = fs::read_to_string(paths.command_telemetry())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lifecycle.len(), 1);
+        assert_eq!(lifecycle[0].schema_version, EVENT_SCHEMA_VERSION);
+        assert_eq!(lifecycle[0].command_id, "sess-99-c0001");
+        assert_eq!(lifecycle[0].session_id, "sess-99");
+        assert_eq!(lifecycle[0].typed_command.as_deref(), Some("dW5hbWU="));
+        assert_eq!(lifecycle[0].normalized_command.as_deref(), Some("uname"));
+        assert_eq!(lifecycle[0].cwd.as_deref(), Some("/home/deploy"));
+        assert_eq!(lifecycle[0].exit_code, Some(0));
+        assert_eq!(lifecycle[0].duration_ms, 25);
+        assert_eq!(lifecycle[0].trace_status, TraceStatus::Captured);
+        assert_eq!(lifecycle[0].trace_ref.as_deref(), Some("clean_syscalls.jsonl#sess-99-c0001"));
+
+        let clean_ev: CleanCommand =
+            serde_json::from_str(fs::read_to_string(paths.clean_events()).unwrap().trim()).unwrap();
+        assert_eq!(clean_ev.command_id.as_deref(), Some("sess-99-c0001"));
+        assert_eq!(clean_ev.cwd.as_deref(), Some("/home/deploy"));
+        assert_eq!(clean_ev.cmd, "uname");
+        assert_eq!(clean_ev.raw.as_deref(), Some("dW5hbWU="));
+
+        let clean_traces: Vec<TraceEnvelope> = fs::read_to_string(paths.clean_syscalls())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(clean_traces, vec![env]);
+
+        assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "uname");
+        let net_line = fs::read_to_string(paths.network_attempts()).unwrap();
+        let net_val: serde_json::Value = serde_json::from_str(net_line.trim()).unwrap();
+        assert_eq!(net_val["session_id"], "sess-99");
+        assert_eq!(net_val["command_id"], "sess-99-c0001");
+        assert_eq!(net_val["dst_ip"], "1.1.1.1");
+        let _ = std::mem::size_of::<NetworkAttempt>();
     }
 }

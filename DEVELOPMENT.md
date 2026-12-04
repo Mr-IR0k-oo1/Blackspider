@@ -86,7 +86,9 @@ Then inspect the outputs in the host bind mount:
 
 ```text
 agent_output/clean_commands.log
-agent_output/clean_syscalls.log
+agent_output/clean_events.jsonl
+agent_output/command_telemetry.jsonl
+agent_output/clean_syscalls.jsonl
 agent_output/auth_events.jsonl
 agent_output/network_attempts.jsonl
 agent_output/intent_output_log.jsonl
@@ -107,18 +109,20 @@ agent_output/intent_full_output.jsonl
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
 2. Confirm SSH is bound only on loopback (`ss -tlnp | grep 2222` shows `127.0.0.1:2222`), then run `ssh deploy@127.0.0.1 -p 2222` and log in with the password from `.env`.
-3. Run a known mix of commands: `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`. Then run `bash`, `id`, `exit`: each must be logged as it is typed. Verify `read_only: true` and `tmpfs` boundaries (e.g. `touch /etc/test` fails; `touch ~/test` succeeds; direct binary execution in `/tmp` is blocked by `noexec`).
-4. Check the outputs:
-   - `agent_output/clean_commands.log` holds only commands, one per line. The piped command stays whole and `dW5hbWU=` becomes `uname`.
-   - `agent_output/clean_syscalls.log` holds `strace`-format lines.
-   - `agent_output/auth_events.jsonl` holds structured `schema_version: 1` SSH login, failed-attempt, disconnect, and `session_end` records, with successful logins correlated to `fake-shell` `session_id`s.
-   - `agent_output/network_attempts.jsonl` records any attempted `AF_INET`/`AF_INET6` `connect`/`sendto`/`sendmsg` syscalls observed in `syscalls.log`.
-   - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command. `comm-agent` prints `[timestamp] session command → TACTIC (conf=…)`.
-5. Run `sudo ./deploy/egress-firewall.sh apply && ./deploy/egress-firewall.sh verify` on a Linux host/VM and confirm inbound SSH succeeds while TCP, UDP, DNS (`127.0.0.11` and `@8.8.8.8`), ICMP, metadata (`169.254.169.254`), host gateway (`172.30.99.1`), and proxy egress fail and log `BLACKSPIDER_EGRESS_DROP:` in `journalctl -k`.
-6. Run `docker compose restart comm-agent` and confirm it picks up only **new** input: nothing already in `clean_commands.log` is appended again.
-7. Run `docker compose down -v` afterwards so no raw volumes are left behind (and `sudo ./deploy/egress-firewall.sh remove` if testing temporarily).
-
-> Also check that two simultaneous SSH logins get different `session` ids in `clean_events.jsonl`, and that `docker exec -u deploy honeypot cat /var/log/sysstat/events.jsonl` is denied.
+3. **Pre-execution & lifecycle test**: Run `sleep 4` in SSH while tailing `agent_output/clean_events.jsonl` and `agent_output/command_telemetry.jsonl` in another terminal. Confirm `sleep 4` appears in `clean_events.jsonl` (with a `command_id`) *before* `sleep 4` finishes, and `command_telemetry.jsonl` gains the matching `command_id` record with `start_ts`, `end_ts`, `duration_ms >= 4000`, `exit_code: 0`, `trace_status: "captured"`, and `trace_ref: "clean_syscalls.jsonl#<command_id>"` after it completes.
+4. **Mix, decoding, & builtins**: Run `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`, `false`, and `bash` -> `id` -> `exit`. Verify:
+   - `agent_output/clean_commands.log` holds decoded commands (`dW5hbWU=` -> `uname`), one per line.
+   - `agent_output/command_telemetry.jsonl` shows `false` with `exit_code: 1`, `bash`/`exit` with `trace_status: "untraced_builtin"`, and `dW5hbWU=` with both `typed_command: "dW5hbWU="` and `normalized_command: "uname"`.
+   - `agent_output/clean_syscalls.jsonl` holds structured `TraceEnvelope` lines tagged with exact `session_id` and `command_id`.
+   - `agent_output/auth_events.jsonl` correlates `auth_success`, `disconnected`, and `session_end` to `fake-shell` `session_id`s.
+   - `agent_output/network_attempts.jsonl` records attempted `AF_INET`/`AF_INET6` `connect`/`sendto`/`sendmsg` syscalls tagged with `session_id` and `command_id`.
+   - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command.
+5. **Concurrent session non-mixing**: Open two simultaneous SSH sessions and execute `ls -la /usr` in session A and `find /etc -maxdepth 2` in session B at the same time. Confirm `clean_syscalls.jsonl` and `command_telemetry.jsonl` keep distinct `session_id` and `command_id` tags with zero cross-session mixing, and private `/tmp/bs-sess-*` dirs are `0700` and removed on exit.
+6. **Large trace truncation**: Run a noisy command producing >4 MiB of `strace` output (e.g. `python3 -c 'import os; [os.stat("/etc/passwd") for _ in range(30000)]'`) and verify `command_telemetry.jsonl` records `trace_status: "truncated"`, `trace_truncated: true`, and `trace_bytes > 4194304`.
+7. **Symlink & permission hardening**: Verify `docker exec -u deploy honeypot cat /var/log/sysstat/auth.jsonl` and `events.jsonl` are denied, and `read_only: true` / `/tmp` `noexec` enforce expected boundaries (`touch /etc/test` fails; `/tmp` binary execution blocked).
+8. **Egress containment**: Run `sudo ./deploy/egress-firewall.sh apply && ./deploy/egress-firewall.sh verify` on a Linux host/VM and confirm inbound SSH succeeds while TCP, UDP, DNS, ICMP, metadata (`169.254.169.254`), host gateway (`172.30.99.1`), and proxy egress fail and log `BLACKSPIDER_EGRESS_DROP:` in `journalctl -k`.
+9. **Restart idempotency**: Run `docker compose restart comm-agent` and confirm it resumes from `.state/*.offset` without duplicating `clean_commands.log` or `command_telemetry.jsonl`.
+10. **Cleanup**: Run `docker compose down -v` (and `sudo ./deploy/egress-firewall.sh remove` if testing temporarily).
 
 ---
 

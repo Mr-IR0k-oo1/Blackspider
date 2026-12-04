@@ -543,7 +543,7 @@ impl AuthCorrelator {
                     duration_ms,
                 })
             }
-            EventKind::Command { .. } => None,
+            EventKind::Command { .. } | EventKind::CommandEnd { .. } => None,
         }
     }
 
@@ -730,10 +730,12 @@ mod tests {
 
     #[test]
     fn correlates_auth_success_disconnect_and_shell_session_id_in_either_order() {
+        use crate::events::EVENT_SCHEMA_VERSION;
         let mut corr = AuthCorrelator::default();
 
         // Case A: SessionStart arrives before auth_success is processed.
         let start = Event {
+            schema_version: EVENT_SCHEMA_VERSION,
             ts: "2026-12-04T01:57:00.100000Z".into(),
             session: "sess-1".into(),
             src_ip: Some("10.0.0.9".into()),
@@ -764,6 +766,7 @@ mod tests {
         assert_eq!(disc_corr.duration_ms, Some(5000));
 
         let end = Event {
+            schema_version: EVENT_SCHEMA_VERSION,
             ts: "2026-12-04T01:57:05.200000Z".into(),
             session: "sess-1".into(),
             src_ip: Some("10.0.0.9".into()),
@@ -788,6 +791,7 @@ mod tests {
         assert_eq!(unlinked.session_id, None);
 
         let start2 = Event {
+            schema_version: EVENT_SCHEMA_VERSION,
             ts: "2026-12-04T01:58:00.020000Z".into(),
             session: "sess-2".into(),
             src_ip: Some("10.0.0.9".into()),
@@ -796,6 +800,7 @@ mod tests {
         };
         corr.on_shell_event(&start2);
         let end2 = Event {
+            schema_version: EVENT_SCHEMA_VERSION,
             ts: "2026-12-04T01:58:00.520000Z".into(),
             session: "sess-2".into(),
             src_ip: Some("10.0.0.9".into()),

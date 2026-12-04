@@ -9,9 +9,10 @@ BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It re
 | File (in `agent_output/`) | Contents |
 |---|---|
 | `clean_commands.log` | One executed command per line. Base64 and hex payloads are decoded. |
-| `clean_events.jsonl` | The same commands with timestamp, session id, source IP and the typed form when decoding changed it |
-| `clean_syscalls.log` | Raw `strace` output for every command |
-| `network_attempts.jsonl` | Attempted outbound IPv4/IPv6 network syscalls (`connect`, `sendto`, `sendmsg`) extracted from `syscalls.log` |
+| `clean_events.jsonl` | Pre-execution commands (`command_id`, `session`, `cwd`, `src_ip`, decoded `cmd`, and typed `raw` when decoded) |
+| `command_telemetry.jsonl` | Complete command lifecycle (`command_id`, `session_id`, typed/normalized command, `cwd`, start/end timestamps, `duration_ms`, exit status/error, `trace_status`, byte count, truncation, and `trace_ref`) |
+| `clean_syscalls.jsonl` | Bounded `TraceEnvelope` JSONL chunks (`schema_version: 1`) tagged with `session_id` and `command_id` |
+| `network_attempts.jsonl` | Attempted outbound IPv4/IPv6 network syscalls (`connect`, `sendto`, `sendmsg`) correlated to `session_id` and `command_id` |
 | `auth_events.jsonl` | Versioned (`schema_version: 1`) failed/successful SSH logins, disconnects, and session-end records correlated with `fake-shell` session IDs |
 | `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
 | `intent_full_output.jsonl` | Per command: the probability of every tactic |
@@ -37,7 +38,7 @@ One Cargo crate builds three binaries:
 
 | Binary | Runs in | Does |
 |---|---|---|
-| `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Shows a bash-style prompt and logs each command as an event to `events.jsonl`. Runs the command under `strace -f` and appends the trace to `syscalls.log`. |
+| `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Generates a durable `command_id` and logs `command` to `events.jsonl` **before** execution, runs `/bin/bash -c` under `strace -f` in a private `0700` temp dir, writes bounded `TraceEnvelope` chunks to `syscalls.jsonl`, and emits `command_end` with exit status, duration, and trace status. |
 | `auth-logger` | honeypot | Root-owned `/dev/log` syslog receiver (`0660 root:root`). Parses `sshd` auth/disconnect events into `auth.jsonl` (`0640 root:telemetry`, unreadable/unwritable by `deploy`) and mirrors lines to stderr for `docker logs`. |
 | `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns raw shell, auth, and syscall logs into clean correlated datasets; `intent` runs the ML pipeline over the clean commands. |
 
@@ -119,17 +120,23 @@ Without them, the honeypot and the cleaner still run, but the intent worker stop
 
 The agent validates shapes at startup and refuses a malformed file.
 
-## Honeypot log format
+## Honeypot log format & schema migration
 
-`fake-shell` writes one JSON event per line to `/var/log/sysstat/events.jsonl`:
+`fake-shell` writes versioned (`schema_version: 1`) lifecycle JSONL events to `/var/log/sysstat/events.jsonl` and structured `TraceEnvelope` chunks to `/var/log/sysstat/syscalls.jsonl`:
 
 ```json
-{"ts":"2026-11-30T05:21:51.061565Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_start","user":"deploy","mode":"interactive"}
-{"ts":"2026-11-30T05:21:51.062254Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command","cmd":"cd /tmp","cwd":"/home/deploy"}
-{"ts":"2026-11-30T05:21:52.187431Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_end","commands":7}
+{"schema_version":1,"ts":"2026-11-30T05:21:51.061565Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_start","user":"deploy","mode":"interactive"}
+{"schema_version":1,"ts":"2026-11-30T05:21:51.062254Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command","command_id":"1a22ae6fdd5-4d68-c0001","cmd":"dW5hbWU=","cwd":"/home/deploy"}
+{"schema_version":1,"ts":"2026-11-30T05:21:51.076410Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"command_end","command_id":"1a22ae6fdd5-4d68-c0001","start_ts":"2026-11-30T05:21:51.062254Z","end_ts":"2026-11-30T05:21:51.076410Z","duration_ms":14,"exit_code":0,"trace_status":"captured","trace_bytes":4182,"trace_truncated":false,"trace_ref":"syscalls.jsonl#1a22ae6fdd5-4d68-c0001"}
+{"schema_version":1,"ts":"2026-11-30T05:21:52.187431Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_end","commands":1}
 ```
 
 `mode` is `interactive` for a login and `exec` for `ssh host <cmd>`.
+
+### Schema migration & failure semantics
+- **Migration from `syscalls.log` / `clean_syscalls.log`**: Prior versions appended raw `strace` text to `syscalls.log`, which mixed concurrent sessions and lacked `command_id` boundaries. `syscalls.log` and `clean_syscalls.log` are replaced by structured JSONL `TraceEnvelope` files (`syscalls.jsonl` -> `clean_syscalls.jsonl`) plus `command_telemetry.jsonl` (which correlates `command` + `command_end` by exact `command_id` and rewrites `trace_ref` to `clean_syscalls.jsonl#<command_id>`). Legacy `events.jsonl` lines without `schema_version` or `command_id` continue to parse for `clean_commands.log` and `clean_events.jsonl`.
+- **Pre-execution guarantee & symlink safety**: `command` is logged before execution; if `events.jsonl` cannot be written or is a symlink, the command does not run. Temp trace files are created in a per-shell `0700` private directory via `O_CREAT | O_EXCL`, verified by `(dev, ino)` before reading, and log appends refuse symlinks (`open_append_no_symlink`).
+- **Visible failure semantics**: `trace_status` explicitly distinguishes `captured`, `truncated`, `empty`, `untraced_builtin`, `strace_unavailable`, and `failed`. If `syscalls.jsonl` persistence or trace integrity verification fails, `command_end` records `trace_status: "failed"`, `trace_ref: null`, and `trace_error` instead of mis-associating or dropping the failure silently. `cleaner` skips malformed lines non-fatally and logs skip counts to stderr.
 
 ### Authentication telemetry & chosen source of truth
 
@@ -217,6 +224,7 @@ The values are illustrative; real ones depend on your trained models.
 - **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
 - **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
 - **Raw shell/syscall logs are write-only (`0662`); auth logs are root-only (`0640`).** `deploy` cannot read, list, or delete any log in `/var/log/sysstat`, and cannot write or truncate `auth.jsonl`. Only the agent's group (GID 10001) can read them.
+- **Symlink-safe file handling**: `fake-shell` creates per-command traces inside a private `0700` temp directory (`O_CREAT | O_EXCL` + `(dev, ino)` verification) and refuses symlinks when appending to `events.jsonl` and `syscalls.jsonl`.
 - **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be `:ro` once the keys exist.
 - **`DECOY_SSH_PASSWORD` is a build secret.** Docker doesn't rebuild when it changes, so run `docker compose build --no-cache honeypot` after changing it.
 - **The agent has no network** (`network_mode: none`); it only reads and writes files.

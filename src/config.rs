@@ -31,7 +31,7 @@ impl Paths {
         let log_dir = path_from_env("BLACKSPIDER_LOG_DIR", DEFAULT_LOG_DIR);
         Self {
             honeypot_events: log_dir.join("events.jsonl"),
-            honeypot_syscalls: log_dir.join("syscalls.log"),
+            honeypot_syscalls: log_dir.join("syscalls.jsonl"),
             honeypot_auth: log_dir.join("auth.jsonl"),
             output_dir: path_from_env("BLACKSPIDER_OUTPUT_DIR", "/agent/output"),
             embedding_model_dir: path_from_env("BLACKSPIDER_EMBEDDING_MODEL", "models/minilm"),
@@ -58,7 +58,11 @@ impl Paths {
     }
 
     pub fn clean_syscalls(&self) -> PathBuf {
-        self.output_dir.join("clean_syscalls.log")
+        self.output_dir.join("clean_syscalls.jsonl")
+    }
+
+    pub fn command_telemetry(&self) -> PathBuf {
+        self.output_dir.join("command_telemetry.jsonl")
     }
 
     pub fn network_attempts(&self) -> PathBuf {
@@ -306,6 +310,7 @@ mod tests {
         assert!(HONEYPOT_DOCKERFILE.contains("groupadd --gid 1000 deploy"));
         assert!(HONEYPOT_DOCKERFILE.contains("useradd --uid 1000 --gid 1000"));
         assert!(HONEYPOT_DOCKERFILE.contains("mkdir -p /run/sshd"));
+        assert!(HONEYPOT_DOCKERFILE.contains("chmod 0662 /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl"));
         assert!(HONEYPOT_DOCKERFILE.contains("chmod 0640 /var/log/sysstat/auth.jsonl"));
         assert!(HONEYPOT_DOCKERFILE.contains("/usr/local/bin/auth-logger"));
         assert!(HONEYPOT_DOCKERFILE.contains("exec /usr/sbin/sshd -D\""));
