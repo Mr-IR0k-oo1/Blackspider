@@ -138,7 +138,7 @@ The agent validates shapes at startup and refuses a malformed file.
 ### Schema migration & failure semantics
 - **Migration from `syscalls.log` / `clean_syscalls.log`**: Prior versions appended raw `strace` text to `syscalls.log`, which mixed concurrent sessions and lacked `command_id` boundaries. `syscalls.log` and `clean_syscalls.log` are replaced by structured JSONL `TraceEnvelope` files (`syscalls.jsonl` -> `clean_syscalls.jsonl`) plus `command_telemetry.jsonl` (which correlates `command` + `command_end` by exact `command_id` and rewrites `trace_ref` to `clean_syscalls.jsonl#<command_id>`). Legacy `events.jsonl` lines without `schema_version` or `command_id` continue to parse for `clean_commands.log` and `clean_events.jsonl`.
 - **Pre-execution guarantee & symlink safety**: `command` is logged before execution; if `events.jsonl` cannot be written or is a symlink, the command does not run. Temp trace files are created in a per-shell `0700` private directory via `O_CREAT | O_EXCL`, verified by `(dev, ino)` before reading, and log appends refuse symlinks (`open_append_no_symlink`).
-- **Visible failure semantics**: `trace_status` explicitly distinguishes `captured`, `truncated`, `empty`, `untraced_builtin`, `strace_unavailable`, and `failed`. If `syscalls.jsonl` persistence or trace integrity verification fails, `command_end` records `trace_status: "failed"`, `trace_ref: null`, and `trace_error` instead of mis-associating or dropping the failure silently. `cleaner` skips malformed lines non-fatally and logs skip counts to stderr.
+- **Visible failure & separation semantics**: `trace_status` explicitly distinguishes `captured`, `truncated`, `empty`, `untraced_builtin`, `simulated_persona`, `strace_unavailable`, and `failed`. Controlled decoy responses (`simulated_persona`) execute in-process without spawning `/bin/bash` or `strace`; real OS executions are traced via `strace`. If `syscalls.jsonl` persistence or trace integrity verification fails, `command_end` records `trace_status: "failed"`, `trace_ref: null`, and `trace_error` instead of mis-associating or dropping the failure silently. `cleaner` skips malformed lines non-fatally and logs skip counts to stderr.
 
 ### Authentication telemetry & chosen source of truth
 
@@ -284,6 +284,23 @@ The values are illustrative; real ones depend on your trained models.
 - **Encoded payloads are decoded only when they are the whole command.** `dW5hbWU=` becomes `uname`; `echo dW5hbWU=` is kept as typed.
 - **Partial log lines wait** for the next poll, and truncated logs are re-read from the start.
 - **A bad command doesn't stop the agent:** analysis errors are logged and skipped.
+
+## Decoy persona & simulation boundaries
+
+To reduce trivial honeypot fingerprinting without adding attacker tools or container privileges, the decoy presents a coherent **"small production web server"** persona (`web-prod-01.northstar-web.example`) defined declaratively in [`src/persona.rs`](src/persona.rs) and [`deploy/persona/`](deploy/persona/):
+
+- **Host & accounts**: Hostname `web-prod-01` (Compose), SSH user `deploy` (`uid 1000`, `AllowUsers deploy`), standard `www-data`, and non-login service accounts (`svc_web`, `ops`, `postgres` with `/usr/sbin/nologin` and locked passwords — zero extra SSH logins or privileges).
+- **Staged filesystem & read-only sample logs**: Read-only `/var/www/northstar-web/{current -> releases/2026-11-18,shared}`, `/etc/nginx/sites-enabled/northstar.conf`, `/var/log/nginx/{access,error}.log`, `/var/log/northstar/worker.log`, plus `/home/deploy` `tmpfs` fixtures (`NOTES.txt`, `.env.example`, `.bash_history`, `deploy-status.sh`, `.ssh/config`).
+- **Safe inert artifacts**: All hostnames use RFC 2606 reserved suffixes (`.example`, `.invalid`), all remote IPs use RFC 5737 `TEST-NET` ranges (`192.0.2.*`, `198.51.100.*`, `203.0.113.*`) or `127.0.0.1`, `.ssh/config` enforces `PasswordAuthentication no` with **no private SSH keys**, and `.env.example` contains only disabled dummy placeholders (`northstar-signing-disabled-...`).
+
+### Real vs. simulated behavior
+
+| Interaction / Command | Execution Mode | `trace_status` | Behavior & Tradeoffs |
+|---|---|---|---|
+| Builtins (`cd`, `exit`, `logout`, bare `bash`/`sh`) | In-process shell builtin | `untraced_builtin` | Updates virtual shell state/nesting; never spawns a child binary. |
+| Standalone read-only enumeration (`ps`/`ps aux`/`ps -ef`, `ss`, `netstat`, `systemctl status`/`list-units`/`is-active`, `service --status-all`, `df`, `mount`, `uptime`, `w`, `who`, `last`) | In-process deterministic persona simulator (`try_simulate_command`) | `simulated_persona` | Returns coherent `nginx`/`northstar-api`/`postgresql`/`sshd`/`cron` metadata and hides internal tells (`auth-logger`, `/var/log/sysstat`, container `overlay`). No extra services or capabilities run. |
+| Filesystem inspection of `/var/www/northstar-web`, `/etc/nginx`, `/var/log/{nginx,northstar}`, `/home/deploy` (`cat`, `ls`, `grep`, `find`, `tail`) | Real `/bin/bash -c` under `strace -f` | `captured` / `truncated` | Real container files read and traced as normal syscalls. |
+| Pipelines, scripts, compound commands (`ps aux \| grep nginx`, `uptime; id`), direct `/bin/ps`, mutating `systemctl`, `curl`, `python3`, etc. | Real `/bin/bash -c` under `strace -f` | `captured` / `truncated` / `empty` / `failed` | Runs for real in the restricted container. Compound pipelines or direct `/proc` reads bypass standalone command simulation and observe real container `/proc` and mounts; we keep interception narrow intentionally rather than emulating bash. |
 
 ## Deployment profiles and hardening
 

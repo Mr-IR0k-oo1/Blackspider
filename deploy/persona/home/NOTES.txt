@@ -1,0 +1,14 @@
+NorthStar Customer Portal (web-prod-01.northstar-web.example)
+================================================================
+
+Service summary:
+- Reverse proxy: nginx (80/443 -> 127.0.0.1:8000)
+- App runtime:   northstar-api (gunicorn, 2 workers) under /var/www/northstar-web/current
+- Local cache:   postgresql 14 bound strictly to 127.0.0.1:5432
+
+Operations notes:
+- Direct root SSH and key-based logins are disabled on this edge node; use local
+  release tarballs synced by release automation.
+- Upstream staging jumpbox: bastion.northstar-web.invalid (198.51.100.14)
+- Internal metrics collector: metrics.northstar-web.invalid (203.0.113.10)
+- App logs: /var/log/northstar/worker.log and /var/log/nginx/{access,error}.log

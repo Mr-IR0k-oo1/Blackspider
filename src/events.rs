@@ -41,6 +41,8 @@ pub enum TraceStatus {
     Truncated,
     Empty,
     UntracedBuiltin,
+    /// Handled in-process by the decoy persona simulator (not executed in `/bin/bash`).
+    SimulatedPersona,
     StraceUnavailable,
     Failed,
 }

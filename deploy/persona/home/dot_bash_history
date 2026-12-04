@@ -1,0 +1,8 @@
+systemctl status nginx
+systemctl status northstar-api
+tail -n 20 /var/log/nginx/error.log
+tail -n 20 /var/log/northstar/worker.log
+ls -la /var/www/northstar-web/current
+ss -tlnp
+df -h
+cat NOTES.txt

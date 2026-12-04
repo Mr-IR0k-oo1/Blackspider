@@ -1,0 +1,11 @@
+Host bastion
+    HostName 198.51.100.14
+    User ops
+    Port 2222
+    PasswordAuthentication no
+
+Host db-replica
+    HostName db-replica.northstar-web.invalid
+    User ops
+    Port 22
+    PasswordAuthentication no

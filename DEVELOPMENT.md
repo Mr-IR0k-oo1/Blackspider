@@ -112,9 +112,10 @@ agent_output/storage_status.json
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
 2. Confirm SSH is bound only on loopback (`ss -tlnp | grep 2222` shows `127.0.0.1:2222`), then run `ssh deploy@127.0.0.1 -p 2222` and log in with the password from `.env`.
 3. **Pre-execution & lifecycle test**: Run `sleep 4` in SSH while tailing `agent_output/clean_events.jsonl` and `agent_output/command_telemetry.jsonl` in another terminal. Confirm `sleep 4` appears in `clean_events.jsonl` (with a `command_id`) *before* `sleep 4` finishes, and `command_telemetry.jsonl` gains the matching `command_id` record with `start_ts`, `end_ts`, `duration_ms >= 4000`, `exit_code: 0`, `trace_status: "captured"`, and `trace_ref: "clean_syscalls.jsonl#<command_id>"` after it completes.
-4. **Mix, decoding, & builtins**: Run `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`, `false`, and `bash` -> `id` -> `exit`. Verify:
+4. **Mix, persona separation, decoding, & builtins**: Run `whoami`, `id`, `cat NOTES.txt`, `netstat -an`, `ps aux`, `systemctl status northstar-api`, `cat /etc/passwd | head`, `dW5hbWU=`, `false`, and `bash` -> `id` -> `exit`. Verify:
    - `agent_output/clean_commands.log` holds decoded commands (`dW5hbWU=` -> `uname`), one per line.
-   - `agent_output/command_telemetry.jsonl` shows `false` with `exit_code: 1`, `bash`/`exit` with `trace_status: "untraced_builtin"`, and `dW5hbWU=` with both `typed_command: "dW5hbWU="` and `normalized_command: "uname"`.
+   - `agent_output/command_telemetry.jsonl` shows `false` with `exit_code: 1`, `ps aux` / `netstat -an` / `systemctl status northstar-api` with `trace_status: "simulated_persona"`, `bash`/`exit` with `trace_status: "untraced_builtin"`, and `dW5hbWU=` with both `typed_command: "dW5hbWU="` and `normalized_command: "uname"`.
+   - `ps aux` output shows `nginx`, `gunicorn`, and `postgres` without revealing `auth-logger`, `/var/log/sysstat`, or `strace`, while `cat /var/log/nginx/access.log` and `/var/www/northstar-web/current/app.py` execute in real bash (`trace_status: "captured"`).
    - `agent_output/clean_syscalls.jsonl` holds structured `TraceEnvelope` lines tagged with exact `session_id` and `command_id`.
    - `agent_output/auth_events.jsonl` correlates `auth_success`, `disconnected`, and `session_end` to `fake-shell` `session_id`s.
    - `agent_output/network_attempts.jsonl` records attempted `AF_INET`/`AF_INET6` `connect`/`sendto`/`sendmsg` syscalls tagged with `session_id` and `command_id`.

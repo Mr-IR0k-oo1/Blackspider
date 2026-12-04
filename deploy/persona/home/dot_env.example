@@ -1,0 +1,8 @@
+# NorthStar Web API configuration sample (local loopback bindings only)
+APP_ENV=production
+APP_HOST=web-prod-01.northstar-web.example
+LISTEN_ADDR=127.0.0.1:8000
+DATABASE_URL=postgresql://svc_web:northstar-local-stub-disabled-0000@127.0.0.1:5432/northstar_prod
+WEBHOOK_SIGNING_SECRET=northstar-signing-disabled-0000000000
+HEALTHCHECK_TOKEN=northstar-health-disabled-0000000000
+METRICS_ENDPOINT=http://metrics.northstar-web.invalid:9100/ingest

@@ -1,0 +1,2 @@
+2026/12/02 07:44:12 [notice] 914#914: using inherited sockets from systemd
+2026/12/02 08:15:02 [error] 915#915: *412 open() "/var/www/northstar-web/current/public/admin/login" failed (2: No such file or directory), client: 203.0.113.19, server: web-prod-01.northstar-web.example

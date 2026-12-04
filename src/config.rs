@@ -505,4 +505,54 @@ mod tests {
         assert_eq!(fallback.output_max_total_bytes, DEFAULT_OUTPUT_MAX_TOTAL_BYTES);
         assert_eq!(fallback.limit_policy, LimitPolicy::RotateAndPrune);
     }
+
+    #[test]
+    fn persona_staging_adds_no_packages_privileges_or_login_users() {
+        // Ensure no extra packages were installed merely for decoy realism.
+        let expected_pkgs = [
+            "openssh-server",
+            "strace",
+            "sudo",
+            "iputils-ping",
+            "net-tools",
+            "curl",
+            "wget",
+            "nmap",
+            "netcat-traditional",
+            "dnsutils",
+            "vim",
+            "nano",
+            "less",
+            "procps",
+            "lsof",
+            "tcpdump",
+            "iproute2",
+            "build-essential",
+            "python3",
+            "git",
+        ];
+        let install_block = HONEYPOT_DOCKERFILE
+            .split("apt install -y")
+            .nth(1)
+            .and_then(|s| s.split("&& rm -rf").next())
+            .expect("missing apt install block in honeypot/Dockerfile");
+        let installed: Vec<&str> = install_block
+            .lines()
+            .map(|l| l.trim().trim_end_matches('\\').trim())
+            .filter(|l| !l.is_empty())
+            .collect();
+        assert_eq!(installed, expected_pkgs);
+
+        // Extra persona accounts must never get interactive login shells or SSH access.
+        for user in ["svc_web", "ops", "postgres"] {
+            assert!(
+                HONEYPOT_DOCKERFILE.contains("-s /usr/sbin/nologin") && HONEYPOT_DOCKERFILE.contains(user),
+                "missing non-login account `{user}`"
+            );
+        }
+        assert!(HONEYPOT_DOCKERFILE.contains("/var/www/northstar-web/releases/2026-11-18"));
+        assert!(HONEYPOT_DOCKERFILE.contains("/etc/nginx/sites-enabled/northstar.conf"));
+        assert!(HONEYPOT_DOCKERFILE.contains("/var/log/nginx/access.log"));
+        assert!(HONEYPOT_DOCKERFILE.contains("/var/log/northstar/worker.log"));
+    }
 }

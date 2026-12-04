@@ -23,6 +23,7 @@ use crate::events::{
     Event, EventKind, SessionMode, TRACE_SCHEMA_VERSION, TraceEnvelope, TraceStatus,
     new_command_id, new_session_id, now_rfc3339, parse_ssh_connection,
 };
+use crate::persona::{ServerPersona, SessionView, try_simulate_command};
 
 /// Per-command cap on stored trace data; `strace -f` of a busy command can
 /// produce hundreds of MB.
@@ -606,6 +607,7 @@ pub struct Shell {
     events_log: PathBuf,
     syscalls_log: PathBuf,
     identity: Identity,
+    persona: ServerPersona,
     session: String,
     src_ip: Option<String>,
     src_port: Option<u16>,
@@ -624,6 +626,7 @@ impl Shell {
             events_log,
             syscalls_log,
             identity,
+            persona: ServerPersona::default_web_server(),
             session: new_session_id(),
             src_ip,
             src_port,
@@ -633,6 +636,11 @@ impl Shell {
             parents: Vec::new(),
             commands: 0,
         }
+    }
+
+    pub fn with_persona(mut self, persona: ServerPersona) -> Self {
+        self.persona = persona;
+        self
     }
 
     pub fn session_id(&self) -> &str {
@@ -745,39 +753,53 @@ impl Shell {
                 }
             }
             None => {
-                let outcome = runner.run(&command_id, cmd, &self.cwd);
-                exit_code = outcome.exit_code;
-                signal = outcome.signal;
-                exec_error = outcome.exec_error.clone();
-                trace_status = outcome.trace_status;
-                trace_bytes = outcome.trace_bytes;
-                trace_truncated = outcome.trace_truncated;
-                trace_error = outcome.trace_error.clone();
+                let session_view = SessionView {
+                    user: &self.identity.user,
+                    host: &self.identity.host,
+                    src_ip: self.src_ip.as_deref(),
+                    src_port: self.src_port,
+                    tty: "pts/0",
+                };
+                if let Some(sim) = try_simulate_command(cmd, &self.persona, &session_view) {
+                    write!(out, "{}", sim.stdout)?;
+                    out.flush()?;
+                    exit_code = Some(sim.exit_code);
+                    trace_status = TraceStatus::SimulatedPersona;
+                } else {
+                    let outcome = runner.run(&command_id, cmd, &self.cwd);
+                    exit_code = outcome.exit_code;
+                    signal = outcome.signal;
+                    exec_error = outcome.exec_error.clone();
+                    trace_status = outcome.trace_status;
+                    trace_bytes = outcome.trace_bytes;
+                    trace_truncated = outcome.trace_truncated;
+                    trace_error = outcome.trace_error.clone();
 
-                let end_ts_for_trace = now_rfc3339();
-                let envelopes = build_trace_envelopes(&self.session, &command_id, &end_ts_for_trace, &outcome);
-                if !envelopes.is_empty() {
-                    let mut payload = String::new();
-                    for env in &envelopes {
-                        if let Ok(json) = serde_json::to_string(env) {
-                            payload.push_str(&json);
-                            payload.push('\n');
+                    let end_ts_for_trace = now_rfc3339();
+                    let envelopes = build_trace_envelopes(&self.session, &command_id, &end_ts_for_trace, &outcome);
+                    if !envelopes.is_empty() {
+                        let mut payload = String::new();
+                        for env in &envelopes {
+                            if let Ok(json) = serde_json::to_string(env) {
+                                payload.push_str(&json);
+                                payload.push('\n');
+                            }
                         }
-                    }
-                    match append(&self.syscalls_log, payload.as_bytes()) {
-                        Ok(()) => {
-                            trace_ref = Some(format!("syscalls.jsonl#{command_id}"));
-                        }
-                        Err(e) => {
-                            // Never silently drop trace persistence failure or emit a dangling ref.
-                            let msg = format!("{e:#}");
-                            eprintln!("blackspider telemetry warning ({command_id}): {msg}");
-                            trace_status = TraceStatus::Failed;
-                            trace_ref = None;
-                            trace_error = Some(match trace_error {
-                                Some(prev) => format!("{prev}; {msg}"),
-                                None => msg,
-                            });
+                        match append(&self.syscalls_log, payload.as_bytes()) {
+                            Ok(()) => {
+                                trace_ref = Some(format!("syscalls.jsonl#{command_id}"));
+                            }
+                            Err(e) => {
+                                // Never silently drop trace persistence failure or emit a dangling ref.
+                                let msg = format!("{e:#}");
+                                eprintln!("blackspider telemetry warning ({command_id}): {msg}");
+                                trace_status = TraceStatus::Failed;
+                                trace_ref = None;
+                                trace_error = Some(match trace_error {
+                                    Some(prev) => format!("{prev}; {msg}"),
+                                    None => msg,
+                                });
+                            }
                         }
                     }
                 }
@@ -1341,5 +1363,53 @@ Uid:	1000
         let err2 = read_capped(&link, 100).unwrap_err();
         assert_eq!(err2.kind(), io::ErrorKind::InvalidInput);
         assert_eq!(fs::read_to_string(&target).unwrap(), "untouched");
+    }
+
+    #[test]
+    fn simulated_persona_commands_do_not_invoke_runner_and_emit_distinct_telemetry() {
+        let dir = tempfile::tempdir().unwrap();
+        let events_log = dir.path().join("events.jsonl");
+        let syscalls_log = dir.path().join("syscalls.jsonl");
+        let id = Identity { user: "deploy".into(), host: "web-prod-01".into(), home: dir.path().into() };
+        let mut shell = Shell::new(
+            events_log.clone(),
+            syscalls_log.clone(),
+            id,
+            "198.51.100.77 45123 172.30.99.2 22",
+            dir.path().to_path_buf(),
+        );
+        let mut runner = FakeRunner::new();
+        let mut out = Vec::new();
+
+        // 1. Simulated command: must NOT call FakeRunner and MUST record TraceStatus::SimulatedPersona.
+        assert!(!shell.execute("ps aux", &mut runner, &mut out).unwrap());
+        let ps_out = String::from_utf8_lossy(&out).into_owned();
+        assert!(ps_out.contains("nginx: worker process"));
+        assert!(ps_out.contains("gunicorn"));
+        assert!(runner.calls.is_empty(), "simulated commands must never invoke bash/strace runner");
+        assert!(!syscalls_log.exists(), "simulated commands must not emit fake syscall files");
+
+        // 2. Real command: must call FakeRunner and record TraceStatus::Captured.
+        out.clear();
+        assert!(!shell.execute("echo real_exec", &mut runner, &mut out).unwrap());
+        assert_eq!(runner.calls.len(), 1);
+        assert_eq!(runner.calls[0].1, "echo real_exec");
+
+        let logged: Vec<Event> = fs::read_to_string(&events_log)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(logged.len(), 4);
+        assert!(matches!(&logged[0].kind, EventKind::Command { cmd, .. } if cmd == "ps aux"));
+        assert!(matches!(
+            &logged[1].kind,
+            EventKind::CommandEnd { trace_status: TraceStatus::SimulatedPersona, trace_bytes: 0, exit_code: Some(0), .. }
+        ));
+        assert!(matches!(&logged[2].kind, EventKind::Command { cmd, .. } if cmd == "echo real_exec"));
+        assert!(matches!(
+            &logged[3].kind,
+            EventKind::CommandEnd { trace_status: TraceStatus::Captured, .. }
+        ));
     }
 }
