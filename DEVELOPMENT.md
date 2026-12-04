@@ -87,6 +87,7 @@ Then inspect the outputs in the host bind mount:
 ```text
 agent_output/clean_commands.log
 agent_output/clean_syscalls.log
+agent_output/auth_events.jsonl
 agent_output/network_attempts.jsonl
 agent_output/intent_output_log.jsonl
 agent_output/intent_full_output.jsonl
@@ -110,6 +111,7 @@ agent_output/intent_full_output.jsonl
 4. Check the outputs:
    - `agent_output/clean_commands.log` holds only commands, one per line. The piped command stays whole and `dW5hbWU=` becomes `uname`.
    - `agent_output/clean_syscalls.log` holds `strace`-format lines.
+   - `agent_output/auth_events.jsonl` holds structured `schema_version: 1` SSH login, failed-attempt, disconnect, and `session_end` records, with successful logins correlated to `fake-shell` `session_id`s.
    - `agent_output/network_attempts.jsonl` records any attempted `AF_INET`/`AF_INET6` `connect`/`sendto`/`sendmsg` syscalls observed in `syscalls.log`.
    - `agent_output/intent_output_log.jsonl` and `agent_output/intent_full_output.jsonl` each gain one entry per command. `comm-agent` prints `[timestamp] session command → TACTIC (conf=…)`.
 5. Run `sudo ./deploy/egress-firewall.sh apply && ./deploy/egress-firewall.sh verify` on a Linux host/VM and confirm inbound SSH succeeds while TCP, UDP, DNS (`127.0.0.11` and `@8.8.8.8`), ICMP, metadata (`169.254.169.254`), host gateway (`172.30.99.1`), and proxy egress fail and log `BLACKSPIDER_EGRESS_DROP:` in `journalctl -k`.

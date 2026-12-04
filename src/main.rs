@@ -13,11 +13,12 @@ use std::thread::{self, sleep};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use blackspider::auth::{AuthCorrelator, AuthEvent, AuthResult, parse_auth_event_line};
 use blackspider::classifier::IntentClassifier;
 use blackspider::cleaner::{clean_event, extract_network_attempt};
 use blackspider::config::Paths;
 use blackspider::embedding::EmbeddingModel;
-use blackspider::events::CleanCommand;
+use blackspider::events::{CleanCommand, Event, EventKind};
 use blackspider::intent::IntentService;
 use blackspider::mitre::MitreData;
 use blackspider::tail::Tailer;
@@ -52,29 +53,107 @@ fn tailer(paths: &Paths, file: &Path, state_name: &str) -> Result<Tailer> {
         .with_context(|| format!("loading tail state for {}", file.display()))
 }
 
+fn ingest_shell_starts(lines: &[String], correlator: &mut AuthCorrelator, parsed: &mut Vec<Event>) {
+    for line in lines {
+        if let Ok(ev) = serde_json::from_str::<Event>(line) {
+            if matches!(ev.kind, EventKind::SessionStart { .. }) {
+                correlator.on_shell_event(&ev);
+            }
+            parsed.push(ev);
+        }
+    }
+}
+
+fn has_unmatched_auth(raw_auth: &[AuthEvent], correlator: &AuthCorrelator) -> bool {
+    raw_auth.iter().any(|a| {
+        a.auth_result == AuthResult::Success
+            && a.src_ip
+                .as_deref()
+                .zip(a.src_port)
+                .zip(a.username.as_deref())
+                .is_some_and(|((ip, port), user)| !correlator.has_session_for(ip, port, user))
+    })
+}
+
+fn clean_once(
+    paths: &Paths,
+    events: &mut Tailer,
+    syscalls: &mut Tailer,
+    auth: &mut Tailer,
+    correlator: &mut AuthCorrelator,
+    wait_for_session: bool,
+) -> Result<()> {
+    let mut raw_events = events.read_new_lines()?;
+    let mut raw_auth: Vec<AuthEvent> = auth
+        .read_new_lines()?
+        .iter()
+        .filter_map(|l| parse_auth_event_line(l))
+        .collect();
+
+    let mut parsed_events = Vec::new();
+    ingest_shell_starts(&raw_events, correlator, &mut parsed_events);
+
+    if wait_for_session && has_unmatched_auth(&raw_auth, correlator) {
+        for _ in 0..5 {
+            sleep(Duration::from_millis(20));
+            let extra = events.read_new_lines()?;
+            if extra.is_empty() {
+                continue;
+            }
+            ingest_shell_starts(&extra, correlator, &mut parsed_events);
+            raw_events.extend(extra);
+            if !has_unmatched_auth(&raw_auth, correlator) {
+                break;
+            }
+        }
+    }
+
+    let clean: Vec<CleanCommand> = raw_events.iter().filter_map(|l| clean_event(l)).collect();
+    append_lines(&paths.clean_commands(), clean.iter().map(|c| c.cmd.clone()))?;
+    append_lines(&paths.clean_events(), clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()))?;
+
+    let mut out_auth: Vec<String> = Vec::with_capacity(raw_auth.len());
+    for a in raw_auth.drain(..) {
+        let correlated = correlator.correlate_auth(a);
+        if let Ok(line) = serde_json::to_string(&correlated) {
+            out_auth.push(line);
+        }
+    }
+    for ev in &parsed_events {
+        if matches!(ev.kind, EventKind::SessionEnd { .. })
+            && let Some(end_ev) = correlator.on_shell_event(ev)
+            && let Ok(line) = serde_json::to_string(&end_ev)
+        {
+            out_auth.push(line);
+        }
+    }
+    append_lines(&paths.auth_events(), out_auth)?;
+    events.commit()?;
+    auth.commit()?;
+
+    let calls = syscalls.read_new_lines()?;
+    let attempts: Vec<String> = calls
+        .iter()
+        .filter_map(|l| extract_network_attempt(l))
+        .filter_map(|a| serde_json::to_string(&a).ok())
+        .collect();
+    append_lines(&paths.network_attempts(), attempts)?;
+    append_lines(&paths.clean_syscalls(), calls.into_iter().filter(|l| !l.trim().is_empty()))?;
+    syscalls.commit()?;
+    Ok(())
+}
+
 fn run_cleaner(paths: &Paths) -> Result<()> {
     std::fs::create_dir_all(&paths.output_dir)
         .with_context(|| format!("creating {}", paths.output_dir.display()))?;
     let mut events = tailer(paths, &paths.honeypot_events, "events.offset")?;
     let mut syscalls = tailer(paths, &paths.honeypot_syscalls, "syscalls.offset")?;
+    let mut auth = tailer(paths, &paths.honeypot_auth, "auth.offset")?;
+    let mut correlator = AuthCorrelator::default();
 
     println!("[+] Command Cleaner Running");
     loop {
-        let clean: Vec<CleanCommand> = events.read_new_lines()?.iter().filter_map(|l| clean_event(l)).collect();
-        append_lines(&paths.clean_commands(), clean.iter().map(|c| c.cmd.clone()))?;
-        append_lines(&paths.clean_events(), clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()))?;
-        events.commit()?;
-
-        let calls = syscalls.read_new_lines()?;
-        let attempts: Vec<String> = calls
-            .iter()
-            .filter_map(|l| extract_network_attempt(l))
-            .filter_map(|a| serde_json::to_string(&a).ok())
-            .collect();
-        append_lines(&paths.network_attempts(), attempts)?;
-        append_lines(&paths.clean_syscalls(), calls.into_iter().filter(|l| !l.trim().is_empty()))?;
-        syscalls.commit()?;
-
+        clean_once(paths, &mut events, &mut syscalls, &mut auth, &mut correlator, true)?;
         sleep(CLEANER_POLL);
     }
 }
@@ -191,5 +270,97 @@ fn main() -> Result<()> {
         Some("cleaner") => run_cleaner(&Paths::from_env()),
         Some("intent") => run_intent(&Paths::from_env()),
         Some(other) => bail!("unknown command {other:?}; expected run, cleaner or intent"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use blackspider::auth::{AUTH_SCHEMA_VERSION, parse_sshd_syslog_with_ts};
+    use std::fs;
+
+    #[test]
+    fn cleaner_correlates_auth_events_and_handles_malformed_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = dir.path().join("logs");
+        let out = dir.path().join("out");
+        fs::create_dir_all(&logs).unwrap();
+        fs::create_dir_all(&out).unwrap();
+
+        let paths = Paths {
+            honeypot_events: logs.join("events.jsonl"),
+            honeypot_syscalls: logs.join("syscalls.log"),
+            honeypot_auth: logs.join("auth.jsonl"),
+            output_dir: out.clone(),
+            embedding_model_dir: dir.path().into(),
+            classifier: dir.path().into(),
+            transition_matrix: dir.path().into(),
+            mitre_bundle: dir.path().into(),
+        };
+
+        let fail_auth = parse_sshd_syslog_with_ts(
+            "sshd[10]: Failed password for invalid user admin from 198.51.100.7 port 33221 ssh2",
+            "2026-12-04T01:57:01.000000Z".into(),
+            "auth-f".into(),
+        )
+        .unwrap();
+        let ok_auth = parse_sshd_syslog_with_ts(
+            "sshd[11]: Accepted password for deploy from 10.0.0.9 port 55555 ssh2",
+            "2026-12-04T01:57:02.000000Z".into(),
+            "auth-s".into(),
+        )
+        .unwrap();
+
+        fs::write(
+            &paths.honeypot_auth,
+            format!(
+                "corrupt-json\n{}\n{}\n",
+                serde_json::to_string(&fail_auth).unwrap(),
+                serde_json::to_string(&ok_auth).unwrap()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            &paths.honeypot_events,
+            concat!(
+                "not-json\n",
+                r#"{"ts":"2026-12-04T01:57:02.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_start","user":"deploy","mode":"interactive"}"#, "\n",
+                r#"{"ts":"2026-12-04T01:57:03.000000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"command","cmd":"whoami","cwd":"/home/deploy"}"#, "\n",
+                r#"{"ts":"2026-12-04T01:57:04.050000Z","session":"sess-99","src_ip":"10.0.0.9","src_port":55555,"event":"session_end","commands":1}"#, "\n",
+            ),
+        )
+        .unwrap();
+        fs::write(
+            &paths.honeypot_syscalls,
+            "123 connect(3, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr(\"1.1.1.1\")}, 16) = -1 ETIMEDOUT\n",
+        )
+        .unwrap();
+
+        let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
+        let mut syscalls = tailer(&paths, &paths.honeypot_syscalls, "syscalls.offset").unwrap();
+        let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
+        let mut corr = AuthCorrelator::default();
+
+        clean_once(&paths, &mut events, &mut syscalls, &mut auth, &mut corr, false).unwrap();
+
+        let auth_out: Vec<AuthEvent> = fs::read_to_string(paths.auth_events())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(auth_out.len(), 3);
+        assert_eq!(auth_out[0].schema_version, AUTH_SCHEMA_VERSION);
+        assert_eq!(auth_out[0].auth_result, AuthResult::Failed);
+        assert_eq!(auth_out[0].session_id, None);
+        assert_eq!(auth_out[1].auth_result, AuthResult::Success);
+        assert_eq!(auth_out[1].session_id.as_deref(), Some("sess-99"));
+        assert_eq!(auth_out[2].auth_result, AuthResult::SessionEnd);
+        assert_eq!(auth_out[2].session_id.as_deref(), Some("sess-99"));
+        assert_eq!(auth_out[2].auth_event_id.as_deref(), Some("auth-s"));
+        assert_eq!(auth_out[2].commands, Some(1));
+        assert_eq!(auth_out[2].duration_ms, Some(2000));
+
+        assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "whoami");
+        assert!(fs::read_to_string(paths.network_attempts()).unwrap().contains("1.1.1.1"));
     }
 }

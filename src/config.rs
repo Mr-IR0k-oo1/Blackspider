@@ -18,6 +18,7 @@ pub const DEFAULT_LOG_DIR: &str = "/var/log/sysstat";
 pub struct Paths {
     pub honeypot_events: PathBuf,
     pub honeypot_syscalls: PathBuf,
+    pub honeypot_auth: PathBuf,
     pub output_dir: PathBuf,
     pub embedding_model_dir: PathBuf,
     pub classifier: PathBuf,
@@ -31,6 +32,7 @@ impl Paths {
         Self {
             honeypot_events: log_dir.join("events.jsonl"),
             honeypot_syscalls: log_dir.join("syscalls.log"),
+            honeypot_auth: log_dir.join("auth.jsonl"),
             output_dir: path_from_env("BLACKSPIDER_OUTPUT_DIR", "/agent/output"),
             embedding_model_dir: path_from_env("BLACKSPIDER_EMBEDDING_MODEL", "models/minilm"),
             classifier: path_from_env("BLACKSPIDER_CLASSIFIER", "trained_models/classifier.json"),
@@ -61,6 +63,10 @@ impl Paths {
 
     pub fn network_attempts(&self) -> PathBuf {
         self.output_dir.join("network_attempts.jsonl")
+    }
+
+    pub fn auth_events(&self) -> PathBuf {
+        self.output_dir.join("auth_events.jsonl")
     }
 
     pub fn intent_summary(&self) -> PathBuf {
@@ -291,12 +297,19 @@ mod tests {
             "GatewayPorts no",
             "MaxAuthTries 4",
             "MaxStartups 10:30:30",
+            "UsePAM yes",
+            "SyslogFacility AUTH",
+            "LogLevel VERBOSE",
         ] {
             assert!(HONEYPOT_DOCKERFILE.contains(setting), "honeypot/Dockerfile missing sshd {setting}");
         }
         assert!(HONEYPOT_DOCKERFILE.contains("groupadd --gid 1000 deploy"));
         assert!(HONEYPOT_DOCKERFILE.contains("useradd --uid 1000 --gid 1000"));
         assert!(HONEYPOT_DOCKERFILE.contains("mkdir -p /run/sshd"));
+        assert!(HONEYPOT_DOCKERFILE.contains("chmod 0640 /var/log/sysstat/auth.jsonl"));
+        assert!(HONEYPOT_DOCKERFILE.contains("/usr/local/bin/auth-logger"));
+        assert!(HONEYPOT_DOCKERFILE.contains("exec /usr/sbin/sshd -D\""));
+        assert!(!HONEYPOT_DOCKERFILE.contains("sshd -D -e"));
         assert!(AGENT_DOCKERFILE.contains("--uid 10001 --gid 10001 agent"));
         assert!(AGENT_DOCKERFILE.contains("USER agent"));
     }

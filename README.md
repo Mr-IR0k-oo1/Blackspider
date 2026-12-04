@@ -12,6 +12,7 @@ BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It re
 | `clean_events.jsonl` | The same commands with timestamp, session id, source IP and the typed form when decoding changed it |
 | `clean_syscalls.log` | Raw `strace` output for every command |
 | `network_attempts.jsonl` | Attempted outbound IPv4/IPv6 network syscalls (`connect`, `sendto`, `sendmsg`) extracted from `syscalls.log` |
+| `auth_events.jsonl` | Versioned (`schema_version: 1`) failed/successful SSH logins, disconnects, and session-end records correlated with `fake-shell` session IDs |
 | `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
 | `intent_full_output.jsonl` | Per command: the probability of every tactic |
 
@@ -22,21 +23,23 @@ Every SSH login gets its own session id, so the predictions follow each attacker
 ```
 ┌──────────────────────────┐   writes   ┌──────────────────┐  read-only  ┌──────────────────────────────┐
 │ honeypot container       │ ─────────▶ │ honeypot_logs    │ ──────────▶ │ comm-agent container         │
-│ OpenSSH                  │            │ (Docker volume)  │             │ blackspider run              │
-│ fake-shell (login shell) │            └──────────────────┘             │  ├ cleaner: extract + decode │
-│  └ strace per command    │                                             │  └ intent: embed → classify  │
-└──────────────────────────┘                                             │     → transitions → ATT&CK   │
+│ OpenSSH ──▶ auth-logger  │            │ (Docker volume)  │             │ blackspider run              │
+│ fake-shell (login shell) │            └──────────────────┘             │  ├ cleaner: extract + auth   │
+│  └ strace per command    │                                             │  │  correlation + net attempts │
+└──────────────────────────┘                                             │  └ intent: embed → classify  │
+                                                                         │     → transitions → ATT&CK   │
                                                                          └──────────────┬───────────────┘
                                                                                         ▼
                                                                                  agent_output/
 ```
 
-One Cargo crate builds two binaries:
+One Cargo crate builds three binaries:
 
 | Binary | Runs in | Does |
 |---|---|---|
 | `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Shows a bash-style prompt and logs each command as an event to `events.jsonl`. Runs the command under `strace -f` and appends the trace to `syscalls.log`. |
-| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns the honeypot logs into clean datasets; `intent` runs the ML pipeline over the clean commands. |
+| `auth-logger` | honeypot | Root-owned `/dev/log` syslog receiver (`0660 root:root`). Parses `sshd` auth/disconnect events into `auth.jsonl` (`0640 root:telemetry`, unreadable/unwritable by `deploy`) and mirrors lines to stderr for `docker logs`. |
+| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns raw shell, auth, and syscall logs into clean correlated datasets; `intent` runs the ML pipeline over the clean commands. |
 
 Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). These ML crates sit behind the default `agent` feature, so the honeypot image builds `fake-shell` without them.
 
@@ -126,7 +129,26 @@ The agent validates shapes at startup and refuses a malformed file.
 {"ts":"2026-11-30T05:21:52.187431Z","session":"1a22ae6fdd5-4d68","src_ip":"10.0.0.9","src_port":5555,"event":"session_end","commands":7}
 ```
 
-`mode` is `interactive` for a login and `exec` for `ssh host <cmd>`. sshd's own auth log (logins, failed passwords, source IPs) goes to `docker logs honeypot`.
+`mode` is `interactive` for a login and `exec` for `ssh host <cmd>`.
+
+### Authentication telemetry & chosen source of truth
+
+`sshd` runs with `SyslogFacility AUTH`, `LogLevel VERBOSE`, and `UsePAM yes`, sending structured facility/PID auth messages directly to `/dev/log` inside the `honeypot` container instead of container stdout/Docker logs:
+
+- **Why `/dev/log` + `fake-shell` correlation (and not Docker logs or PAM alone)**:
+  - Scraping Docker container logs requires host log/Docker socket access and breaks `comm-agent`'s `network_mode: none` / named-volume isolation.
+  - PAM (`pam_exec`) alone lacks client source port (`src_port`), SSH auth method (`password`/`publickey`/`none`), pre-PAM rejections (`AllowUsers`, `MaxAuthTries`, preauth disconnects), and post-auth disconnect events.
+  - `sshd` over `/dev/log` provides `src_ip`, `src_port`, attempted `username`, `auth_method`, `sshd_pid`, policy/disconnect reasons, and **never logs plaintext passwords**. `auth-logger` binds `/dev/log` (`0660 root:root`) and writes `schema_version: 1` JSONL directly to `/var/log/sysstat/auth.jsonl` (`0640 root:telemetry`, tamper-resistant against `deploy`).
+  - `cleaner` tails `auth.jsonl` and correlates successful logins and disconnects with `fake-shell`'s `session_id` via `(src_ip, src_port, username)` into `agent_output/auth_events.jsonl`. Malformed or partial lines are skipped/preserved non-fatally, and control characters in usernames/reasons are sanitized.
+
+Sample sanitized `agent_output/auth_events.jsonl` records:
+
+```json
+{"schema_version":1,"ts":"2026-12-04T01:57:02.114021Z","event_id":"auth-19aea1c-2a-0","src_ip":"198.51.100.7","src_port":33221,"username":"admin","auth_result":"failed","auth_method":"password","sshd_pid":44,"invalid_user":true}
+{"schema_version":1,"ts":"2026-12-04T01:57:05.002190Z","event_id":"auth-19aea1c-2a-1","src_ip":"10.0.0.9","src_port":55555,"username":"deploy","auth_result":"success","auth_method":"password","session_id":"1a22ae6fdd5-4d68","sshd_pid":47,"preauth":false}
+{"schema_version":1,"ts":"2026-12-04T01:57:11.408712Z","event_id":"auth-19aea1c-2a-2","src_ip":"10.0.0.9","src_port":55555,"username":"deploy","auth_result":"disconnected","session_id":"1a22ae6fdd5-4d68","auth_event_id":"auth-19aea1c-2a-1","sshd_pid":47,"preauth":false,"reason":"disconnected","duration_ms":6406}
+{"schema_version":1,"ts":"2026-12-04T01:57:11.410055Z","event_id":"auth-19aea1c-2a-3","src_ip":"10.0.0.9","src_port":55555,"username":"deploy","auth_result":"session_end","session_id":"1a22ae6fdd5-4d68","auth_event_id":"auth-19aea1c-2a-1","preauth":false,"reason":"session_end","commands":7,"duration_ms":6407}
+```
 
 ## Configuration
 
@@ -194,7 +216,7 @@ The values are illustrative; real ones depend on your trained models.
 - **Ctrl-C stops the running command, not the session.** Ctrl-D, `exit` and `logout` end it.
 - **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
 - **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
-- **Logs are write-only to the attacker.** They can't read, list or delete them; only the agent's group (GID 10001) can read them.
+- **Raw shell/syscall logs are write-only (`0662`); auth logs are root-only (`0640`).** `deploy` cannot read, list, or delete any log in `/var/log/sysstat`, and cannot write or truncate `auth.jsonl`. Only the agent's group (GID 10001) can read them.
 - **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be `:ro` once the keys exist.
 - **`DECOY_SSH_PASSWORD` is a build secret.** Docker doesn't rebuild when it changes, so run `docker compose build --no-cache honeypot` after changing it.
 - **The agent has no network** (`network_mode: none`); it only reads and writes files.

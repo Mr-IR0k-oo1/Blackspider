@@ -7,6 +7,7 @@
 //!
 //! Modules that need the ML stack are behind the `agent` feature.
 
+pub mod auth;
 pub mod classifier;
 pub mod cleaner;
 pub mod config;

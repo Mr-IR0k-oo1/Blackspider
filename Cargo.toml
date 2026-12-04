@@ -21,6 +21,10 @@ required-features = ["agent"]
 name = "fake-shell"
 path = "src/bin/fake_shell.rs"
 
+[[bin]]
+name = "auth-logger"
+path = "src/bin/auth_logger.rs"
+
 [dependencies]
 anyhow = "1.0.105"
 base64 = "0.23.1"

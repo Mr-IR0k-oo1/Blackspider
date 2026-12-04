@@ -7,7 +7,7 @@ RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-RUN cargo build --release --locked --no-default-features --bin fake-shell
+RUN cargo build --release --locked --no-default-features --bin fake-shell --bin auth-logger
 
 FROM ubuntu:22.04
 
@@ -59,17 +59,21 @@ RUN rm -f /etc/ssh/ssh_host_* && \
         'GatewayPorts no' \
         'MaxAuthTries 4' \
         'MaxStartups 10:30:30' \
+        'UsePAM yes' \
+        'SyslogFacility AUTH' \
         'LogLevel VERBOSE' \
         > /etc/ssh/sshd_config.d/10-server.conf
 
 # Logs are write-only for the intruder: they can append, but not read, list or
-# delete them. Group 10001 is the agent's group, which reads them.
+# delete them. auth.jsonl is 0640 root:telemetry (written only by root-owned
+# auth-logger). Group 10001 is the agent's group, which reads them.
 # The path must match DEFAULT_LOG_DIR in src/config.rs.
 RUN groupadd --gid 10001 telemetry && \
     mkdir -p /var/log/sysstat && \
-    touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
-    chown root:telemetry /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
+    touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log /var/log/sysstat/auth.jsonl && \
+    chown root:telemetry /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log /var/log/sysstat/auth.jsonl && \
     chmod 0662 /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.log && \
+    chmod 0640 /var/log/sysstat/auth.jsonl && \
     chmod 0711 /var/log/sysstat
 
 # The decoy's login. There is no default: every build must choose a password.
@@ -86,11 +90,14 @@ RUN --mount=type=secret,id=DECOY_SSH_PASSWORD,env=DECOY_SSH_PASSWORD \
 # so the intruder cannot replace it. As root in the container, use /bin/bash:
 # plain `bash` is this program.
 COPY --from=build --chmod=755 /src/target/release/fake-shell /usr/local/bin/bash
+COPY --from=build --chmod=750 /src/target/release/auth-logger /usr/local/bin/auth-logger
 
 EXPOSE 22
 
-# -e: sshd's auth log (logins, failed passwords, source IPs) goes to `docker logs`.
+# auth-logger binds /dev/log (0660 root:root) and parses sshd's syslog auth
+# stream into /var/log/sysstat/auth.jsonl (0640 root:telemetry) while echoing
+# lines to stderr for `docker logs`.
 # /run/sshd is created at startup so /run can be mounted as an empty tmpfs under
 # read_only: true. /home/deploy skeleton files are seeded on empty tmpfs.
 # flock: decoys that start together and share the key volume must not race.
-CMD ["/bin/sh", "-c", "mkdir -p /run/sshd && chmod 0755 /run/sshd && ([ -e /home/deploy/.bashrc ] || (cp -an /etc/skel/. /home/deploy/ && chown -R deploy:deploy /home/deploy)) && flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D -e"]
+CMD ["/bin/sh", "-c", "mkdir -p /run/sshd && chmod 0755 /run/sshd && ([ -e /home/deploy/.bashrc ] || (cp -an /etc/skel/. /home/deploy/ && chown -R deploy:deploy /home/deploy)) && touch /var/log/sysstat/auth.jsonl && chown root:telemetry /var/log/sysstat/auth.jsonl && chmod 0640 /var/log/sysstat/auth.jsonl && rm -f /dev/log && /usr/local/bin/auth-logger /var/log/sysstat/auth.jsonl & i=0; while [ ! -S /dev/log ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; [ -S /dev/log ] || exit 1; flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D"]
