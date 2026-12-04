@@ -1,0 +1,66 @@
+{
+  "command": "target/release/blackspider eval-detections",
+  "warmup_runs": 1,
+  "measured_runs": 10,
+  "runs": [
+    {
+      "rep": 0,
+      "exit_code": 0,
+      "wall_ms": 7.255339999971966
+    },
+    {
+      "rep": 1,
+      "exit_code": 0,
+      "wall_ms": 5.241115999979229
+    },
+    {
+      "rep": 2,
+      "exit_code": 0,
+      "wall_ms": 7.5987750000194865
+    },
+    {
+      "rep": 3,
+      "exit_code": 0,
+      "wall_ms": 5.815761000008024
+    },
+    {
+      "rep": 4,
+      "exit_code": 0,
+      "wall_ms": 6.7716480000399315
+    },
+    {
+      "rep": 5,
+      "exit_code": 0,
+      "wall_ms": 6.047550000005231
+    },
+    {
+      "rep": 6,
+      "exit_code": 0,
+      "wall_ms": 6.102387999987968
+    },
+    {
+      "rep": 7,
+      "exit_code": 0,
+      "wall_ms": 5.902270000035514
+    },
+    {
+      "rep": 8,
+      "exit_code": 0,
+      "wall_ms": 6.960195000033309
+    },
+    {
+      "rep": 9,
+      "exit_code": 0,
+      "wall_ms": 7.181793000029302
+    }
+  ],
+  "wall_ms": {
+    "mean": 6.487683600010996,
+    "stdev": 0.7673765728139812,
+    "min": 5.241115999979229,
+    "max": 7.5987750000194865,
+    "median": 6.43701800001395
+  },
+  "identical_output_across_runs": true,
+  "note": "wall time includes process start-up; it is not a per-scenario detection latency"
+}

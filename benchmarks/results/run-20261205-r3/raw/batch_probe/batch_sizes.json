@@ -1,0 +1,485 @@
+{
+ "bl1000r0": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 2192,
+   "lines_per_batch_mean": 2192.0,
+   "lines_per_batch_min": 2192,
+   "lines_per_batch_max": 2192
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 996,
+   "lines_per_batch_mean": 996.0,
+   "lines_per_batch_min": 996,
+   "lines_per_batch_max": 996
+  }
+ },
+ "bl1000r1": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 2174,
+   "lines_per_batch_mean": 2174.0,
+   "lines_per_batch_min": 2174,
+   "lines_per_batch_max": 2174
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 987,
+   "lines_per_batch_mean": 987.0,
+   "lines_per_batch_min": 987,
+   "lines_per_batch_max": 987
+  }
+ },
+ "bl1000r2": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 2194,
+   "lines_per_batch_mean": 2194.0,
+   "lines_per_batch_min": 2194,
+   "lines_per_batch_max": 2194
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 997,
+   "lines_per_batch_mean": 997.0,
+   "lines_per_batch_min": 997,
+   "lines_per_batch_max": 997
+  }
+ },
+ "bl100r0": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 386,
+   "lines_per_batch_mean": 386.0,
+   "lines_per_batch_min": 386,
+   "lines_per_batch_max": 386
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 93,
+   "lines_per_batch_mean": 93.0,
+   "lines_per_batch_min": 93,
+   "lines_per_batch_max": 93
+  }
+ },
+ "bl100r1": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 390,
+   "lines_per_batch_mean": 390.0,
+   "lines_per_batch_min": 390,
+   "lines_per_batch_max": 390
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 95,
+   "lines_per_batch_mean": 95.0,
+   "lines_per_batch_min": 95,
+   "lines_per_batch_max": 95
+  }
+ },
+ "bl100r2": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 394,
+   "lines_per_batch_mean": 394.0,
+   "lines_per_batch_min": 394,
+   "lines_per_batch_max": 394
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 97,
+   "lines_per_batch_mean": 97.0,
+   "lines_per_batch_min": 97,
+   "lines_per_batch_max": 97
+  }
+ },
+ "bl5000r0": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 10190,
+   "lines_per_batch_mean": 10190.0,
+   "lines_per_batch_min": 10190,
+   "lines_per_batch_max": 10190
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 2700,
+   "lines_per_batch_mean": 2700.0,
+   "lines_per_batch_min": 2700,
+   "lines_per_batch_max": 2700
+  }
+ },
+ "bl5000r1": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 10208,
+   "lines_per_batch_mean": 10208.0,
+   "lines_per_batch_min": 10208,
+   "lines_per_batch_max": 10208
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 2700,
+   "lines_per_batch_mean": 2700.0,
+   "lines_per_batch_min": 2700,
+   "lines_per_batch_max": 2700
+  }
+ },
+ "bl5000r2": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 10186,
+   "lines_per_batch_mean": 10186.0,
+   "lines_per_batch_min": 10186,
+   "lines_per_batch_max": 10186
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 2700,
+   "lines_per_batch_mean": 2700.0,
+   "lines_per_batch_min": 2700,
+   "lines_per_batch_max": 2700
+  }
+ },
+ "bl500r0": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 1192,
+   "lines_per_batch_mean": 1192.0,
+   "lines_per_batch_min": 1192,
+   "lines_per_batch_max": 1192
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 496,
+   "lines_per_batch_mean": 496.0,
+   "lines_per_batch_min": 496,
+   "lines_per_batch_max": 496
+  }
+ },
+ "bl500r1": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 1184,
+   "lines_per_batch_mean": 1184.0,
+   "lines_per_batch_min": 1184,
+   "lines_per_batch_max": 1184
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 492,
+   "lines_per_batch_mean": 492.0,
+   "lines_per_batch_min": 492,
+   "lines_per_batch_max": 492
+  }
+ },
+ "bl500r2": {
+  "raw:events.jsonl": {
+   "batches": 1,
+   "lines_total": 1188,
+   "lines_per_batch_mean": 1188.0,
+   "lines_per_batch_min": 1188,
+   "lines_per_batch_max": 1188
+  },
+  "raw:auth.jsonl": {
+   "batches": 1,
+   "lines_total": 200,
+   "lines_per_batch_mean": 200.0,
+   "lines_per_batch_min": 200,
+   "lines_per_batch_max": 200
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 1,
+   "lines_total": 494,
+   "lines_per_batch_mean": 494.0,
+   "lines_per_batch_min": 494,
+   "lines_per_batch_max": 494
+  }
+ },
+ "rs1000r0": {
+  "raw:events.jsonl": {
+   "batches": 7,
+   "lines_total": 10096,
+   "lines_per_batch_mean": 1442.2857142857142,
+   "lines_per_batch_min": 39,
+   "lines_per_batch_max": 2074
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 16,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 6,
+   "lines_total": 4998,
+   "lines_per_batch_mean": 833.0,
+   "lines_per_batch_min": 151,
+   "lines_per_batch_max": 1131
+  }
+ },
+ "rs1000r1": {
+  "raw:events.jsonl": {
+   "batches": 6,
+   "lines_total": 10108,
+   "lines_per_batch_mean": 1684.6666666666667,
+   "lines_per_batch_min": 26,
+   "lines_per_batch_max": 3800
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 10,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 6,
+   "lines_total": 5004,
+   "lines_per_batch_mean": 834.0,
+   "lines_per_batch_min": 77,
+   "lines_per_batch_max": 1816
+  }
+ },
+ "rs1000r2": {
+  "raw:events.jsonl": {
+   "batches": 7,
+   "lines_total": 10106,
+   "lines_per_batch_mean": 1443.7142857142858,
+   "lines_per_batch_min": 4,
+   "lines_per_batch_max": 2072
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 2,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 7,
+   "lines_total": 5003,
+   "lines_per_batch_mean": 714.7142857142857,
+   "lines_per_batch_min": 69,
+   "lines_per_batch_max": 1067
+  }
+ },
+ "rs100r0": {
+  "raw:events.jsonl": {
+   "batches": 8,
+   "lines_total": 1104,
+   "lines_per_batch_mean": 138.0,
+   "lines_per_batch_min": 4,
+   "lines_per_batch_max": 182
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 2,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 7,
+   "lines_total": 502,
+   "lines_per_batch_mean": 71.71428571428571,
+   "lines_per_batch_min": 9,
+   "lines_per_batch_max": 89
+  }
+ },
+ "rs100r1": {
+  "raw:events.jsonl": {
+   "batches": 7,
+   "lines_total": 1100,
+   "lines_per_batch_mean": 157.14285714285714,
+   "lines_per_batch_min": 1,
+   "lines_per_batch_max": 241
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 1,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 7,
+   "lines_total": 500,
+   "lines_per_batch_mean": 71.42857142857143,
+   "lines_per_batch_min": 3,
+   "lines_per_batch_max": 91
+  }
+ },
+ "rs100r2": {
+  "raw:events.jsonl": {
+   "batches": 7,
+   "lines_total": 1104,
+   "lines_per_batch_mean": 157.71428571428572,
+   "lines_per_batch_min": 1,
+   "lines_per_batch_max": 206
+  },
+  "raw:auth.jsonl": {
+   "batches": 3,
+   "lines_total": 100,
+   "lines_per_batch_mean": 33.333333333333336,
+   "lines_per_batch_min": 1,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 7,
+   "lines_total": 502,
+   "lines_per_batch_mean": 71.71428571428571,
+   "lines_per_batch_min": 7,
+   "lines_per_batch_max": 95
+  }
+ },
+ "rs5000r0": {
+  "raw:events.jsonl": {
+   "batches": 6,
+   "lines_total": 50112,
+   "lines_per_batch_mean": 8352.0,
+   "lines_per_batch_min": 146,
+   "lines_per_batch_max": 13080
+  },
+  "raw:auth.jsonl": {
+   "batches": 2,
+   "lines_total": 100,
+   "lines_per_batch_mean": 50.0,
+   "lines_per_batch_min": 50,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 6,
+   "lines_total": 14322,
+   "lines_per_batch_mean": 2387.0,
+   "lines_per_batch_min": 820,
+   "lines_per_batch_max": 2701
+  }
+ },
+ "rs5000r1": {
+  "raw:events.jsonl": {
+   "batches": 6,
+   "lines_total": 50098,
+   "lines_per_batch_mean": 8349.666666666666,
+   "lines_per_batch_min": 141,
+   "lines_per_batch_max": 12630
+  },
+  "raw:auth.jsonl": {
+   "batches": 2,
+   "lines_total": 100,
+   "lines_per_batch_mean": 50.0,
+   "lines_per_batch_min": 50,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 6,
+   "lines_total": 14211,
+   "lines_per_batch_mean": 2368.5,
+   "lines_per_batch_min": 709,
+   "lines_per_batch_max": 2701
+  }
+ },
+ "rs5000r2": {
+  "raw:events.jsonl": {
+   "batches": 6,
+   "lines_total": 50076,
+   "lines_per_batch_mean": 8346.0,
+   "lines_per_batch_min": 137,
+   "lines_per_batch_max": 13572
+  },
+  "raw:auth.jsonl": {
+   "batches": 2,
+   "lines_total": 100,
+   "lines_per_batch_mean": 50.0,
+   "lines_per_batch_min": 50,
+   "lines_per_batch_max": 50
+  },
+  "raw:syscalls.jsonl": {
+   "batches": 6,
+   "lines_total": 14167,
+   "lines_per_batch_mean": 2361.1666666666665,
+   "lines_per_batch_min": 666,
+   "lines_per_batch_max": 2701
+  }
+ }
+}

@@ -1,0 +1,7 @@
+[04:03:37] === pipeline/backlog
+[04:03:39] backlog 4983 cmds rep0: drain=0.12660333500025445s -> 39359.15274261918 cmd/s (86.07970714182291 MB/s raw) rss_max=36.6MB lost=0/0 dup=0/0
+[04:03:40] backlog 4996 cmds rep1: drain=0.13961860000017623s -> 35783.19794063036 cmd/s (78.25043368137348 MB/s raw) rss_max=32.4MB lost=0/0 dup=0/0
+[04:03:42] backlog 5003 cmds rep2: drain=0.12536506000105874s -> 39907.451086911686 cmd/s (87.27701322766963 MB/s raw) rss_max=33.0MB lost=0/0 dup=0/0
+[04:03:54] backlog 49993 cmds rep0: drain=5.255889164000109s -> 9511.806364263537 cmd/s (20.73942098068142 MB/s raw) rss_max=49.4MB lost=0/0 dup=0/0
+[04:04:06] backlog 50008 cmds rep1: drain=5.28513446100078s -> 9462.010923092126 cmd/s (20.62958337286169 MB/s raw) rss_max=52.0MB lost=0/0 dup=0/0
+[04:04:18] backlog 50013 cmds rep2: drain=5.271608569999444s -> 9487.237023746868 cmd/s (20.683943914297778 MB/s raw) rss_max=49.9MB lost=0/0 dup=0/0

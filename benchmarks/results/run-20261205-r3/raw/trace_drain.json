@@ -1,0 +1,98 @@
+[
+  {
+    "rep": 0,
+    "trace_lines": 16,
+    "commands": 4994,
+    "raw_bytes": {
+      "events.jsonl": 3078158,
+      "syscalls.jsonl": 7745593,
+      "auth.jsonl": 20844
+    },
+    "traces_delivered": 4994,
+    "traces_lost_at_timeout": 0,
+    "trace_drain_s_from_ready": 1.7895851579996815,
+    "syscalls_mb_per_s": 4.3281499991079935,
+    "cmd_per_s_incl_traces": 2790.590868322841,
+    "resources": {
+      "samples": 7,
+      "cpu_pct_mean": 19.745201377783342,
+      "cpu_pct_max": 42.02825661323036,
+      "cpu_seconds_total": 0.31,
+      "rss_kb_mean": 27862.285714285714,
+      "rss_kb_max": 41256,
+      "rss_kb_first": 5864,
+      "rss_kb_last": 32792,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 7540736,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 7436567,
+      "rchar_bytes": 7305594,
+      "wchar_bytes_per_s": 4726431.295284098
+    }
+  },
+  {
+    "rep": 1,
+    "trace_lines": 16,
+    "commands": 4988,
+    "raw_bytes": {
+      "events.jsonl": 3075243,
+      "syscalls.jsonl": 7737026,
+      "auth.jsonl": 20842
+    },
+    "traces_delivered": 4988,
+    "traces_lost_at_timeout": 0,
+    "trace_drain_s_from_ready": 1.838674552998782,
+    "syscalls_mb_per_s": 4.207936628796714,
+    "cmd_per_s_incl_traces": 2712.8237522321897,
+    "resources": {
+      "samples": 7,
+      "cpu_pct_mean": 19.076844743744484,
+      "cpu_pct_max": 34.30603338981845,
+      "cpu_seconds_total": 0.3,
+      "rss_kb_mean": 27368.0,
+      "rss_kb_max": 40232,
+      "rss_kb_first": 6008,
+      "rss_kb_last": 32424,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 7536640,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 7436174,
+      "rchar_bytes": 7302677,
+      "wchar_bytes_per_s": 4729187.229712541
+    }
+  },
+  {
+    "rep": 2,
+    "trace_lines": 16,
+    "commands": 4993,
+    "raw_bytes": {
+      "events.jsonl": 3076338,
+      "syscalls.jsonl": 7742837,
+      "auth.jsonl": 20841
+    },
+    "traces_delivered": 4993,
+    "traces_lost_at_timeout": 0,
+    "trace_drain_s_from_ready": 1.887133616999563,
+    "syscalls_mb_per_s": 4.10296172472974,
+    "cmd_per_s_incl_traces": 2645.811592259477,
+    "resources": {
+      "samples": 8,
+      "cpu_pct_mean": 21.008608818242855,
+      "cpu_pct_max": 37.04048344829222,
+      "cpu_seconds_total": 0.39,
+      "rss_kb_mean": 28840.5,
+      "rss_kb_max": 40344,
+      "rss_kb_first": 5604,
+      "rss_kb_last": 33240,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 11104256,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 10980866,
+      "rchar_bytes": 10853560,
+      "wchar_bytes_per_s": 5933037.605359844
+    }
+  }
+]

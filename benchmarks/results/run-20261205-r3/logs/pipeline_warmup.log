@@ -1,0 +1,2 @@
+[03:18:03] === pipeline/backlog
+[03:18:09] backlog 1998 cmds rep0: drain=4.482477366999774s -> 445.7356583012281 cmd/s (0.9846735719168266 MB/s raw) rss_max=25.4MB lost=0/0 dup=0/0

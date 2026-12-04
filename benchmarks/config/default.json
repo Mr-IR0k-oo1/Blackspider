@@ -1,0 +1,60 @@
+{
+  "_comment": "Benchmark parameters. Override with BS_BENCH_CONFIG=<json> (deep-merged) or BS_BENCH_QUICK=1 for a smoke run. BlackSpider itself runs with its production defaults (README Configuration table) unless a section says otherwise.",
+  "repetitions": 3,
+  "warmup_runs": 1,
+  "seed": 20261204,
+  "watcher_poll_s": 0.001,
+  "sampler_interval_s": 0.25,
+  "drain_timeout_s": 120,
+
+  "pipeline": {
+    "null_harness": {"lines": 2000, "rate_per_s": 200},
+    "scaling": {"session_levels": [1, 5, 10, 25, 50, 100], "rate_per_session": 2.0, "duration_s": 20, "trace_lines": 16},
+    "rate_sweep": {"sessions": 50, "total_rates": [100, 500, 1000, 2000, 5000, 10000, 20000], "duration_s": 10, "trace_lines": 16},
+    "backlog": {"sizes": [10000, 50000, 100000], "sessions": 100, "trace_lines": 16},
+    "trace_size": {"trace_lines": [16, 160, 1600], "commands": 5000, "sessions": 50},
+    "auth_flood": {"rates": [100, 1000, 5000], "duration_s": 10, "distinct_ips": [1000, 4000]},
+    "sustained": {"duration_s": 600, "concurrent_sessions": 25, "rate_per_session": 4.0, "session_lifetime_s": 10, "auth_fail_per_s": 4, "trace_lines": 16}
+  },
+
+  "shell": {
+    "overhead": {"repetitions_per_command": 30},
+    "concurrency": {"session_levels": [1, 5, 10, 25, 50, 100], "commands_per_session": 10, "think_time_s": 1.0},
+    "allowlist": ["whoami", "id", "uname -a", "hostname", "pwd", "ls -la", "cat /etc/os-release", "date", "echo ok", "true", "ps aux", "uptime"]
+  },
+
+  "intent": {
+    "backlog_commands": [200, 1000],
+    "paced": {"rates": [5, 20, 50], "duration_s": 20}
+  },
+
+  "detection": {"repetitions": 3, "gap_between_scenarios_s": 0.05},
+
+  "failures": {
+    "restart": {"commands": 20000, "kills": 5, "rate_per_s": 2000},
+    "rotation": {"commands": 6000, "rotations": 3},
+    "truncation": {"commands": 3000},
+    "malformed": {"commands": 3000, "garbage_every": 10},
+    "partial_lines": {"commands": 500},
+    "halt_writes": {"commands": 4000, "budget_bytes": 2000000},
+    "oversized_line_bytes": 3000000
+  },
+
+  "quick_overrides": {
+    "repetitions": 1,
+    "warmup_runs": 0,
+    "pipeline": {
+      "null_harness": {"lines": 200},
+      "scaling": {"session_levels": [1, 10], "duration_s": 4},
+      "rate_sweep": {"total_rates": [100, 1000], "duration_s": 3},
+      "backlog": {"sizes": [2000]},
+      "trace_size": {"trace_lines": [16, 160], "commands": 500},
+      "auth_flood": {"rates": [100], "duration_s": 3},
+      "sustained": {"duration_s": 20}
+    },
+    "shell": {"overhead": {"repetitions_per_command": 3}, "concurrency": {"session_levels": [1, 5], "commands_per_session": 3, "think_time_s": 0.2}},
+    "intent": {"backlog_commands": [50], "paced": {"rates": [5], "duration_s": 5}},
+    "detection": {"repetitions": 1},
+    "failures": {"restart": {"commands": 2000, "kills": 2}, "rotation": {"commands": 600}, "truncation": {"commands": 300}, "malformed": {"commands": 300}, "partial_lines": {"commands": 50}, "halt_writes": {"commands": 400}}
+  }
+}

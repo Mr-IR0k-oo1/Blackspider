@@ -1,0 +1,68 @@
+{
+  "captured_at_utc": "2026-12-04T21:47:17Z",
+  "hostname_hash": "d9d45b5b54f9",
+  "cpu": {
+    "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "logical_cpus": 12,
+    "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           39 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  12\nOn-line CPU(s) list:                     0-11\nVendor ID:                               GenuineIntel\nModel name:                              13th Gen Intel(R) Core(TM) i5-13420H\nCPU family:                              6\nModel:                                   186\nThread(s) per core:                      2\nCore(s) per socket:                      8\nSocket(s):                               1\nStepping:                                2\nMicrocode version:                       0x6134\nCPU(s) scaling MHz:                      18%\nCPU max MHz:                             4600.0000\nCPU min MHz:                             400.0000\nBogoMIPS:                                5222.40\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect user_shstk avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req hfi vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize arch_lbr ibt flush_l1d arch_capabilities\nVirtualization:                          VT-x\nL1d cache:                               320 KiB (8 instances)\nL1i cache:                               384 KiB (8 instances)\nL2 cache:                                7 MiB (5 instances)\nL3 cache:                                12 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-11\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Mitigation; Clear Register File\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace",
+    "scaling_governors": [
+      "powersave"
+    ],
+    "energy_perf_preference": [
+      "balance_power"
+    ]
+  },
+  "memory": {
+    "MemTotal": "16064616 kB",
+    "MemAvailable": "10743388 kB",
+    "SwapTotal": "4194300 kB",
+    "SwapFree": "4194300 kB"
+  },
+  "os": {
+    "pretty_name": "Arch Linux",
+    "kernel": "7.2.11-arch1-1",
+    "machine": "x86_64",
+    "ptrace_scope": "1"
+  },
+  "load_avg_at_start": [
+    2.62744140625,
+    1.73291015625,
+    1.13671875
+  ],
+  "runtimes": {
+    "python": "3.14.8",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Arch Linux rust 1:1.99.1-1)",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27) (Arch Linux rust 1:1.99.1-1)",
+    "strace": "strace -- version 7.2",
+    "bash": "GNU bash, version 5.3.20(1)-release (x86_64-pc-linux-gnu)"
+  },
+  "blackspider": {
+    "git_commit": "cf4c626fb509bbabbfa1c415c9357847f205f85a",
+    "git_branch": "main",
+    "git_dirty_paths": "",
+    "cargo_lock_sha256": "2e11054912826c0d67fc34930ebbb326ae592c5d7a5c4685fa8ff2df5e26b911",
+    "build_profile": "release (lto=thin, codegen-units=1 per Cargo.toml)",
+    "binaries": {
+      "blackspider": {
+        "sha256": "1ed259a33252c817dea828be73eb4fa2aba833645915f6c48ab17e53a4f9cfd2",
+        "bytes": 11750632
+      },
+      "fake-shell": {
+        "sha256": "0e6cd4122bfd3215512d90c04cc8c3066d3a5dc669f3c749fa64eb8aec990d4c",
+        "bytes": 726744
+      },
+      "auth-logger": {
+        "sha256": "fd4cd31caaa851f2fc51583438c39c81b6e7bc42540daf070971fd89f1d46de9",
+        "bytes": 695832
+      }
+    },
+    "key_dependency_versions": {
+      "candle-core": "0.11.1",
+      "chrono": "0.4.45",
+      "indexmap": "2.14.2",
+      "serde_json": "1.0.154",
+      "signal-hook": "0.4.6",
+      "tokenizers": "0.23.2"
+    }
+  }
+}

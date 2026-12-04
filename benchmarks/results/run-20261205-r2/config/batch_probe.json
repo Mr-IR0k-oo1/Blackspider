@@ -1,0 +1,3 @@
+{"_comment": "run-20261205-r2 batch-size probe: same harness, scratch kept so integrity manifests (per-batch line_count) can be read. Timings from this pass are NOT used in the main tables.",
+ "repetitions": 3, "warmup_runs": 0,
+ "pipeline": {"backlog": {"sizes": [100, 500, 1000, 5000]}, "rate_sweep": {"total_rates": [100, 1000, 5000], "duration_s": 5}}}

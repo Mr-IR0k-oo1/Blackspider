@@ -1,0 +1,96 @@
+[03:18:10] === pipeline/null_harness
+[03:18:20] null_harness rep0: p50=0.537ms p99=1.259ms n=2000
+[03:18:30] null_harness rep1: p50=0.551ms p99=1.253ms n=2000
+[03:18:40] null_harness rep2: p50=0.706ms p99=75.616ms n=2000
+[03:18:40] === pipeline/backlog
+[03:18:49] backlog 93 cmds rep0: drain=5.389081239999541s -> 17.257115982910644 cmd/s (0.051280540725347004 MB/s raw) rss_max=6.7MB lost=0/0 dup=0/0
+[03:18:51] backlog 95 cmds rep1: drain=1.0219250569998621s -> 92.9618070809402 cmd/s (0.27442227595759777 MB/s raw) rss_max=7.2MB lost=0/0 dup=0/0
+[03:18:52] backlog 97 cmds rep2: drain=0.21678823300044314s -> 447.44125941467365 cmd/s (1.3144717130445798 MB/s raw) rss_max=7.0MB lost=0/0 dup=0/0
+[03:18:53] backlog 496 cmds rep0: drain=0.20554534900020371s -> 2413.092791506114 cmd/s (5.5876866374576135 MB/s raw) rss_max=10.2MB lost=0/0 dup=0/0
+[03:18:54] backlog 492 cmds rep1: drain=0.22835596400000213s -> 2154.530984791776 cmd/s (4.990301019683415 MB/s raw) rss_max=10.9MB lost=0/0 dup=0/0
+[03:18:55] backlog 494 cmds rep2: drain=0.10276641600012226s -> 4807.017888017154 cmd/s (11.14021530145255 MB/s raw) rss_max=10.0MB lost=0/0 dup=0/0
+[03:18:56] backlog 996 cmds rep0: drain=0.21081101300023875s -> 4724.61085322365 cmd/s (10.621043787676616 MB/s raw) rss_max=14.7MB lost=0/0 dup=0/0
+[03:18:58] backlog 987 cmds rep1: drain=0.22275050200005353s -> 4430.966445138529 cmd/s (9.966980904938506 MB/s raw) rss_max=15.0MB lost=0/0 dup=0/0
+[03:18:59] backlog 997 cmds rep2: drain=0.17828632300006575s -> 5592.128342899485 cmd/s (12.568249556636902 MB/s raw) rss_max=14.5MB lost=0/0 dup=0/0
+[03:19:00] backlog 4995 cmds rep0: drain=0.32275816400033364s -> 15475.983436300736 cmd/s (33.84125087534179 MB/s raw) rss_max=36.0MB lost=0/0 dup=0/0
+[03:19:02] backlog 5004 cmds rep1: drain=0.29954407700006414s -> 16705.387901891074 cmd/s (36.535414452537005 MB/s raw) rss_max=35.3MB lost=0/0 dup=0/0
+[03:19:04] backlog 4993 cmds rep2: drain=0.34838270000000193s -> 14331.940133651793 cmd/s (31.351396036599805 MB/s raw) rss_max=41.0MB lost=0/0 dup=0/0
+[03:19:08] backlog 10001 cmds rep0: drain=1.739223352999943s -> 5750.267774837271 cmd/s (12.572243790473479 MB/s raw) rss_max=39.9MB lost=0/0 dup=0/0
+[03:19:11] backlog 9993 cmds rep1: drain=1.7207095869998739s -> 5807.487838446461 cmd/s (12.698497855234884 MB/s raw) rss_max=40.2MB lost=0/0 dup=0/0
+[03:19:15] backlog 9982 cmds rep2: drain=1.693006520000381s -> 5896.019821588019 cmd/s (12.891453601723335 MB/s raw) rss_max=43.8MB lost=0/0 dup=0/0
+[03:19:31] backlog 49996 cmds rep0: drain=9.272316516999126s -> 5391.964339045298 cmd/s (11.75592742117458 MB/s raw) rss_max=51.2MB lost=0/0 dup=0/0
+[03:19:47] backlog 50017 cmds rep1: drain=9.592376276999858s -> 5214.244995781533 cmd/s (11.368185927137773 MB/s raw) rss_max=51.3MB lost=0/0 dup=0/0
+[03:20:04] backlog 49998 cmds rep2: drain=9.42425909800022s -> 5305.244633035325 cmd/s (11.566659709422757 MB/s raw) rss_max=51.5MB lost=0/0 dup=0/0
+[03:20:04] === pipeline/trace_size
+[03:20:06] trace_size lines=16 rep0: raw=10.8MB drain=0.32526678900012485s 15371.996678081023 cmd/s 33.26878232255014 MB/s lost=0
+[03:20:07] trace_size lines=16 rep1: raw=10.8MB drain=0.36538816199936264s 13697.761779180822 cmd/s 29.64297458552829 MB/s lost=0
+[03:20:09] trace_size lines=16 rep2: raw=10.8MB drain=0.3467748869998104s 14392.622381570349 cmd/s 31.153619841006268 MB/s lost=0
+[03:20:13] trace_size lines=160 rep0: raw=70.3MB drain=0.2939212760002192s 16984.13965784592 cmd/s 239.18380103911758 MB/s lost=0
+[03:20:16] trace_size lines=160 rep1: raw=70.5MB drain=0.2993169110004601s 16734.771126888652 cmd/s 235.6488738449248 MB/s lost=0
+[03:20:19] trace_size lines=160 rep2: raw=70.4MB drain=0.2901678480002374s 17221.067166600453 cmd/s 242.51280589826897 MB/s lost=0
+[03:20:39] trace_size lines=1600 rep0: raw=665.3MB drain=0.3432243389997893s 14556.077271673517 cmd/s 1938.3769342779865 MB/s lost=0
+[03:20:58] trace_size lines=1600 rep1: raw=665.6MB drain=0.29267816500032495s 17069.944387530424 cmd/s 2274.2825861275332 MB/s lost=0
+[03:21:18] trace_size lines=1600 rep2: raw=663.9MB drain=0.31679936699947575s 15732.354667262474 cmd/s 2095.772533538865 MB/s lost=0
+[03:21:18] === pipeline/scaling
+[03:21:45] scaling sessions=1 rep0: 40 cmds, achieved=2.0/s p50=402.1 p95=719.9 p99=750.2ms lost=0/0 dup=0 cpu=1.2% rss=6.0MB
+[03:22:06] scaling sessions=1 rep1: 41 cmds, achieved=2.0/s p50=370.7 p95=630.8 p99=709.8ms lost=0/0 dup=0 cpu=1.2% rss=6.3MB
+[03:22:27] scaling sessions=1 rep2: 40 cmds, achieved=2.0/s p50=391.2 p95=686.0 p99=768.0ms lost=0/0 dup=0 cpu=1.2% rss=6.1MB
+[03:22:49] scaling sessions=5 rep0: 199 cmds, achieved=9.8/s p50=405.3 p95=737.1 p99=862.1ms lost=0/0 dup=0 cpu=1.4% rss=6.1MB
+[03:23:10] scaling sessions=5 rep1: 201 cmds, achieved=10.0/s p50=393.0 p95=751.8 p99=823.2ms lost=0/0 dup=0 cpu=1.5% rss=6.2MB
+[03:23:31] scaling sessions=5 rep2: 201 cmds, achieved=9.8/s p50=439.3 p95=786.2 p99=985.3ms lost=0/0 dup=0 cpu=1.4% rss=5.8MB
+[03:23:52] scaling sessions=10 rep0: 401 cmds, achieved=20.1/s p50=417.5 p95=781.1 p99=824.7ms lost=0/0 dup=0 cpu=1.5% rss=6.2MB
+[03:24:13] scaling sessions=10 rep1: 399 cmds, achieved=19.8/s p50=384.2 p95=746.0 p99=807.4ms lost=0/0 dup=0 cpu=1.5% rss=6.0MB
+[03:24:34] scaling sessions=10 rep2: 397 cmds, achieved=19.6/s p50=408.8 p95=745.8 p99=797.0ms lost=0/0 dup=0 cpu=1.4% rss=6.2MB
+[03:24:55] scaling sessions=25 rep0: 995 cmds, achieved=48.3/s p50=478.6 p95=848.5 p99=914.8ms lost=0/0 dup=0 cpu=2.0% rss=6.2MB
+[03:25:16] scaling sessions=25 rep1: 1002 cmds, achieved=50.0/s p50=440.4 p95=821.9 p99=911.0ms lost=0/0 dup=0 cpu=1.9% rss=6.5MB
+[03:25:37] scaling sessions=25 rep2: 997 cmds, achieved=48.8/s p50=469.1 p95=835.5 p99=921.1ms lost=0/0 dup=0 cpu=1.9% rss=6.4MB
+[03:25:59] scaling sessions=50 rep0: 2000 cmds, achieved=97.1/s p50=470.2 p95=850.7 p99=950.6ms lost=0/0 dup=0 cpu=2.6% rss=7.1MB
+[03:26:20] scaling sessions=50 rep1: 2001 cmds, achieved=98.1/s p50=472.2 p95=850.5 p99=905.1ms lost=0/0 dup=0 cpu=2.6% rss=7.5MB
+[03:26:42] scaling sessions=50 rep2: 2001 cmds, achieved=96.0/s p50=460.6 p95=847.0 p99=954.2ms lost=0/0 dup=0 cpu=2.5% rss=7.3MB
+[03:27:03] scaling sessions=100 rep0: 3990 cmds, achieved=198.2/s p50=477.4 p95=862.9 p99=920.8ms lost=0/0 dup=0 cpu=3.8% rss=8.5MB
+[03:27:25] scaling sessions=100 rep1: 3995 cmds, achieved=191.8/s p50=501.1 p95=920.6 p99=1005.9ms lost=0/0 dup=0 cpu=3.7% rss=8.7MB
+[03:27:47] scaling sessions=100 rep2: 3994 cmds, achieved=191.4/s p50=505.3 p95=904.7 p99=964.1ms lost=0/0 dup=0 cpu=3.7% rss=8.6MB
+[03:27:47] === pipeline/rate_sweep
+[03:27:59] rate_sweep target=100/s rep0: offered=100/s achieved=94/s p50=492.5718195004265 p99=898.8689651197546 lost=0/0 cpu=2.5316166351451885
+[03:28:11] rate_sweep target=100/s rep1: offered=100/s achieved=93/s p50=477.798640999481 p99=922.61647146016 lost=0/0 cpu=2.4740064510155535
+[03:28:22] rate_sweep target=100/s rep2: offered=100/s achieved=96/s p50=465.1560140005131 p99=935.3807580806279 lost=0/0 cpu=2.589847696311669
+[03:28:33] rate_sweep target=500/s rep0: offered=500/s achieved=483/s p50=550.6440629997087 p99=1045.481269999982 lost=0/0 cpu=6.275287844451166
+[03:28:45] rate_sweep target=500/s rep1: offered=500/s achieved=478/s p50=567.0039599999654 p99=1107.4581081001618 lost=0/0 cpu=5.947268149661877
+[03:28:57] rate_sweep target=500/s rep2: offered=500/s achieved=493/s p50=541.8825659994582 p99=1101.2434129796472 lost=0/0 cpu=6.32680774901201
+[03:29:09] rate_sweep target=1000/s rep0: offered=1000/s achieved=950/s p50=584.4226910003272 p99=1076.2987924596569 lost=0/0 cpu=9.21883471943083
+[03:29:22] rate_sweep target=1000/s rep1: offered=1000/s achieved=949/s p50=581.131580499914 p99=1080.7435039996562 lost=0/0 cpu=9.438016311283658
+[03:29:34] rate_sweep target=1000/s rep2: offered=1000/s achieved=961/s p50=565.5265260002125 p99=1104.855074920415 lost=0/0 cpu=9.24597966776619
+[03:29:48] rate_sweep target=2000/s rep0: offered=1999/s achieved=1782/s p50=680.7954220003012 p99=1282.4867723592615 lost=0/0 cpu=15.102744470023366
+[03:30:03] rate_sweep target=2000/s rep1: offered=1999/s achieved=1787/s p50=666.4198474995828 p99=1256.2445319999824 lost=0/0 cpu=15.179491070044246
+[03:30:17] rate_sweep target=2000/s rep2: offered=1998/s achieved=1803/s p50=668.9578619998429 p99=1286.6273281896706 lost=0/0 cpu=14.319483418588014
+[03:30:34] rate_sweep target=5000/s rep0: offered=4998/s achieved=4563/s p50=794.2401509999399 p99=1400.6675144202559 lost=0/0 cpu=21.95787091424109
+[03:30:52] rate_sweep target=5000/s rep1: offered=4995/s achieved=4539/s p50=799.9898214998211 p99=1471.5611122499474 lost=0/0 cpu=21.61593599280091
+[03:31:10] rate_sweep target=5000/s rep2: offered=4996/s achieved=4565/s p50=798.1386109995583 p99=1461.912754719951 lost=0/0 cpu=22.7690255191546
+[03:31:41] rate_sweep target=10000/s rep0: offered=9994/s achieved=5183/s p50=5019.684935001351 p99=9665.639208000357 lost=0/0 cpu=22.406229319333676
+[03:32:13] rate_sweep target=10000/s rep1: offered=9994/s achieved=5203/s p50=4748.396050999872 p99=9610.118630120342 lost=0/0 cpu=22.713430184579295
+[03:32:46] rate_sweep target=10000/s rep2: offered=9997/s achieved=5104/s p50=5086.959483000101 p99=9975.212479980091 lost=0/0 cpu=22.930091834050785
+[03:33:59] rate_sweep target=20000/s rep0: offered=19989/s achieved=4076/s p50=14731.239289999394 p99=39119.05825600115 lost=0/0 cpu=18.571421294888406
+[03:35:13] rate_sweep target=20000/s rep1: offered=19987/s achieved=4032/s p50=15183.414425999217 p99=39652.79179710906 lost=0/0 cpu=18.158749574623773
+[03:36:26] rate_sweep target=20000/s rep2: offered=19990/s achieved=4079/s p50=14742.938957999286 p99=39081.29840056992 lost=0/0 cpu=18.193460329907236
+[03:36:26] === pipeline/auth_flood
+[03:36:37] auth_flood rate=100/s ips=1000 rep0: delivered=1000/1000 p50=371.4227555001344 p99=742.9649519803751 detections=0 (IPs with >=5 fails: 0) rss=6.0MB
+[03:36:48] auth_flood rate=100/s ips=1000 rep1: delivered=1000/1000 p50=365.6787665004231 p99=724.9219730001278 detections=0 (IPs with >=5 fails: 0) rss=6.1MB
+[03:36:59] auth_flood rate=100/s ips=1000 rep2: delivered=1000/1000 p50=366.53320499954134 p99=730.5113269208778 detections=0 (IPs with >=5 fails: 0) rss=6.2MB
+[03:37:10] auth_flood rate=1000/s ips=1000 rep0: delivered=10000/10000 p50=377.48756800010597 p99=756.7780993296768 detections=1000 (IPs with >=5 fails: 1000) rss=10.3MB
+[03:37:21] auth_flood rate=1000/s ips=1000 rep1: delivered=10000/10000 p50=371.59298149981623 p99=724.3381828003112 detections=1000 (IPs with >=5 fails: 1000) rss=10.0MB
+[03:37:32] auth_flood rate=1000/s ips=1000 rep2: delivered=10000/10000 p50=373.37907000073756 p99=774.9777391811588 detections=1000 (IPs with >=5 fails: 1000) rss=10.2MB
+[03:37:45] auth_flood rate=5000/s ips=1000 rep0: delivered=50000/50000 p50=403.5519464996469 p99=787.5534471898936 detections=1000 (IPs with >=5 fails: 1000) rss=18.8MB
+[03:37:57] auth_flood rate=5000/s ips=1000 rep1: delivered=50000/50000 p50=405.187338500582 p99=761.2046962601929 detections=1000 (IPs with >=5 fails: 1000) rss=18.8MB
+[03:38:09] auth_flood rate=5000/s ips=1000 rep2: delivered=50000/50000 p50=408.20057749988337 p99=778.6705800308849 detections=1000 (IPs with >=5 fails: 1000) rss=18.9MB
+[03:38:20] auth_flood rate=100/s ips=4000 rep0: delivered=1000/1000 p50=372.7646460001779 p99=717.3516963702241 detections=0 (IPs with >=5 fails: 0) rss=6.3MB
+[03:38:31] auth_flood rate=100/s ips=4000 rep1: delivered=1000/1000 p50=348.28279449993715 p99=703.8372984705711 detections=0 (IPs with >=5 fails: 0) rss=6.4MB
+[03:38:42] auth_flood rate=100/s ips=4000 rep2: delivered=1000/1000 p50=344.6122840005046 p99=702.2940482310513 detections=0 (IPs with >=5 fails: 0) rss=6.4MB
+[03:38:53] auth_flood rate=1000/s ips=4000 rep0: delivered=10000/10000 p50=370.9642129997519 p99=735.0841139989279 detections=0 (IPs with >=5 fails: 0) rss=8.0MB
+[03:39:04] auth_flood rate=1000/s ips=4000 rep1: delivered=10000/10000 p50=391.76238199979707 p99=769.7885055190636 detections=0 (IPs with >=5 fails: 0) rss=7.9MB
+[03:39:16] auth_flood rate=1000/s ips=4000 rep2: delivered=10000/10000 p50=380.0510344999566 p99=737.9020567091356 detections=0 (IPs with >=5 fails: 0) rss=8.1MB
+[03:39:28] auth_flood rate=5000/s ips=4000 rep0: delivered=50000/50000 p50=426.1826905003545 p99=822.6824526496421 detections=0 (IPs with >=5 fails: 4000) rss=14.5MB
+[03:39:40] auth_flood rate=5000/s ips=4000 rep1: delivered=50000/50000 p50=431.08809200020914 p99=808.7379505504761 detections=0 (IPs with >=5 fails: 4000) rss=14.0MB
+[03:39:52] auth_flood rate=5000/s ips=4000 rep2: delivered=50000/50000 p50=405.69736799989187 p99=776.7803627992726 detections=0 (IPs with >=5 fails: 4000) rss=14.5MB
+[03:39:52] === pipeline/sustained
+[03:39:57] sustained: 60683 commands over 600s
+[03:50:02] sustained: lost=0/0/0 dup=0 p99=1031.3625422591213 rss first=5956KB last=19780KB slope2=1266.9802799019687KB/min crashed=False

@@ -1,0 +1,44 @@
+# Exact commands executed for run-20261205-r2 (cwd = repo root unless a cd is shown)
+$ cargo build --release --locked --offline --bins   (run before this script; log in logs/cargo_build_release.log)
+$ (cd benchmarks && .venv/bin/python -m collectors.environment) > raw/environment.json   (run before this script)
+$ time cargo test --locked --offline > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/cargo_test_default.log' 2>&1
+#   -> exit=0
+$ time cargo test --locked --offline --no-default-features > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/cargo_test_no_default.log' 2>&1
+#   -> exit=0
+$ time cargo test --locked --offline --test eval_suite -- --ignored > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/cargo_test_eval_suite_ignored_ml.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/drivers/eval_detections_timing.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw' 10 > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/eval_detections.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/warmup_backlog.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp backlog > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline_warmup.log' 2>&1 && mkdir -p '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw/warmup' && mv results/raw/pipeline/backlog.* '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw/warmup/'
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp null_harness >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp backlog >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp trace_size >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp scaling >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp rate_sweep >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp auth_flood >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp sustained >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ cp -a results/raw/pipeline '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw/pipeline'
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/drivers/reliability_detection.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw' 3 > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/reliability_detection.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/drivers/reliability_detection.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/raw' 3 trace_drain > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/trace_drain.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/drivers/aggregate.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2' > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r2/logs/aggregate.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_KEEP_SCRATCH=1 benchmarks/.venv/bin/python benchmarks/results/run-20261205-r2/drivers/followup_checks.py benchmarks/results/run-20261205-r2/raw > benchmarks/results/run-20261205-r2/logs/followup_checks.log 2>&1
+#   -> exit=0
+$ (cd benchmarks && BS_BENCH_KEEP_SCRATCH=1 BS_BENCH_SCRATCH=results/run-20261205-r2/raw/batch_probe/scratch BS_BENCH_CONFIG=results/run-20261205-r2/config/batch_probe.json .venv/bin/python -m runners.pipeline --exp backlog,rate_sweep) > logs/batch_probe.log
+#   -> exit=0
+$ (cd benchmarks && .venv/bin/python results/run-20261205-r2/drivers/build_report.py)
+# PDF rendering (reportlab 5.1.3 + matplotlib 3.11.2 installed in a scratch venv, not in the project or benchmarks/.venv)
+$ python3 -m venv <scratch>/pdfvenv && <scratch>/pdfvenv/bin/pip install reportlab matplotlib pypdf pdfplumber
+$ (cd benchmarks && <scratch>/pdfvenv/bin/python results/run-20261205-r2/drivers/build_pdf.py)   # -> benchmark-results.pdf, charts/*.png
+#   -> exit=0 (13 pages; verified with pypdf + pdfplumber: 592/592 numeric tokens, all table cells, headers and prose present; 7 images; 0 missing glyphs)

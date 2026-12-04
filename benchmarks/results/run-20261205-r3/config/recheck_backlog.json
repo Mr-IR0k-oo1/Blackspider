@@ -1,0 +1,1 @@
+{"_comment":"r3 recheck: backlog 5000/50000 x3 on the same r3 binary, to test reproducibility of the r2-vs-r3 drain difference","repetitions":3,"warmup_runs":0,"pipeline":{"backlog":{"sizes":[5000,50000]}}}
