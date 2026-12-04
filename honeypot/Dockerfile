@@ -47,8 +47,17 @@ RUN rm -f /etc/ssh/ssh_host_* && \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ed25519_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ecdsa_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_rsa_key' \
+        'AllowUsers deploy' \
+        'PermitRootLogin no' \
+        'PubkeyAuthentication no' \
         'AllowTcpForwarding no' \
         'AllowStreamLocalForwarding no' \
+        'AllowAgentForwarding no' \
+        'X11Forwarding no' \
+        'PermitTunnel no' \
+        'GatewayPorts no' \
+        'MaxAuthTries 4' \
+        'MaxStartups 10:30:30' \
         'LogLevel VERBOSE' \
         > /etc/ssh/sshd_config.d/10-server.conf
 
@@ -65,9 +74,11 @@ RUN groupadd --gid 10001 telemetry && \
 # The decoy's login. There is no default: every build must choose a password.
 # A build secret, so it stays out of the image history. Changing a secret does
 # not invalidate the build cache: rebuild with --no-cache to change the password.
+# Explicit UID/GID 1000 matches the tmpfs mount ownership on /home/deploy.
 RUN --mount=type=secret,id=DECOY_SSH_PASSWORD,env=DECOY_SSH_PASSWORD \
     test -n "$DECOY_SSH_PASSWORD" || { echo 'Set the DECOY_SSH_PASSWORD build secret' >&2; exit 1; }; \
-    useradd -m -s /usr/local/bin/bash deploy && \
+    groupadd --gid 1000 deploy && \
+    useradd --uid 1000 --gid 1000 -m -s /usr/local/bin/bash deploy && \
     printf 'deploy:%s\n' "$DECOY_SSH_PASSWORD" | chpasswd
 
 # Installed as `bash`, so the login shell in /etc/passwd looks normal. Root-owned
@@ -78,5 +89,7 @@ COPY --from=build --chmod=755 /src/target/release/fake-shell /usr/local/bin/bash
 EXPOSE 22
 
 # -e: sshd's auth log (logins, failed passwords, source IPs) goes to `docker logs`.
+# /run/sshd is created at startup so /run can be mounted as an empty tmpfs under
+# read_only: true. /home/deploy skeleton files are seeded on empty tmpfs.
 # flock: decoys that start together and share the key volume must not race.
-CMD ["/bin/sh", "-c", "flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D -e"]
+CMD ["/bin/sh", "-c", "mkdir -p /run/sshd && chmod 0755 /run/sshd && ([ -e /home/deploy/.bashrc ] || (cp -an /etc/skel/. /home/deploy/ && chown -R deploy:deploy /home/deploy)) && flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D -e"]

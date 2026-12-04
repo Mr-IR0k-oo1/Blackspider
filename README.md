@@ -43,6 +43,8 @@ Embeddings run in-process with [candle](https://github.com/huggingface/candle) a
 
 Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
 
+By default, [`docker-compose.yml`](docker-compose.yml) binds SSH **only to `127.0.0.1:2222`** (loopback only, never LAN or public interfaces). For remote capture inside a dedicated, firewall-isolated VM, see [Deployment profiles and hardening](#deployment-profiles-and-hardening).
+
 1. Put the model assets in `assets/` (see [Assets](#assets)).
 2. Choose the decoy's SSH password and start the stack. The image build fails without a password.
 
@@ -53,10 +55,10 @@ Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
    docker ps        # expect: honeypot, comm-agent
    ```
 
-3. Connect as an attacker would, with that password.
+3. Connect as an attacker would, with that password (from the host via loopback):
 
    ```bash
-   ssh deploy@localhost -p 2222
+   ssh deploy@127.0.0.1 -p 2222
    ```
 
    ```
@@ -187,19 +189,58 @@ The values are illustrative; real ones depend on your trained models.
 - **The shell looks real.** The prompt is `deploy@web-prod-01:~$` (hostname set in `docker-compose.yml`), and `cd`, `cd -` and `cd ~` persist between commands with bash's error messages. `/etc/passwd` shows the login shell as `/usr/local/bin/bash`.
 - **A bare `bash` or `sh` stays inside the fake shell,** so each command typed in it is logged as it runs. This includes `ssh host bash`.
 - **`bash` with a script or `-c`, or inside a longer command, is the real bash,** traced with the command that started it. As root in the container, use `/bin/bash`: plain `bash` is the fake shell.
-- **SSH forwarding is off** (`-L`, `-R`, `-D`), because forwarded connections don't pass through the shell and wouldn't be logged.
+- **SSH forwarding and key-based persistence are disabled** (`AllowTcpForwarding no`, `AllowStreamLocalForwarding no`, `AllowAgentForwarding no`, `X11Forwarding no`, `PermitTunnel no`, `GatewayPorts no`, `PubkeyAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy`, `MaxAuthTries 4`, `MaxStartups 10:30:30`), because forwarded channels bypass the shell and public keys would let an intruder persist across `DECOY_SSH_PASSWORD` changes.
 - **Ctrl-C stops the running command, not the session.** Ctrl-D, `exit` and `logout` end it.
 - **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
 - **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
 - **Logs are write-only to the attacker.** They can't read, list or delete them; only the agent's group (GID 10001) can read them.
-- **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be read-only once the keys exist.
+- **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be `:ro` once the keys exist.
 - **`DECOY_SSH_PASSWORD` is a build secret.** Docker doesn't rebuild when it changes, so run `docker compose build --no-cache honeypot` after changing it.
-- **Restarts don't duplicate data.** The agent saves its read position for each log in `agent_output/.state/`.
 - **The agent has no network** (`network_mode: none`); it only reads and writes files.
+- **Restarts don't duplicate data.** The agent saves its read position for each log in `agent_output/.state/`.
 - **Piped commands are kept whole** (`cat /etc/passwd | head`).
 - **Encoded payloads are decoded only when they are the whole command.** `dW5hbWU=` becomes `uname`; `echo dW5hbWU=` is kept as typed.
 - **Partial log lines wait** for the next poll, and truncated logs are re-read from the start.
 - **A bad command doesn't stop the agent:** analysis errors are logged and skipped.
+
+## Deployment profiles and hardening
+
+BlackSpider ships two explicit Compose files so local development is never publicly exposed by accident:
+
+| Profile | File | SSH Bind | Intended Use |
+|---|---|---|---|
+| **Local (default)** | `docker-compose.yml` | `127.0.0.1:2222:22` | Local testing on loopback only (`docker compose up --build -d`) |
+| **Research (isolated VM)** | `docker-compose.research.yml` | `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222:22` | Dedicated, egress-firewalled lab VM (`docker compose -f docker-compose.research.yml up --build -d`) |
+
+> Do **not** combine `-f docker-compose.yml -f docker-compose.research.yml`: Compose appends `ports` lists across files, which collides on port `2222`. Run `-f docker-compose.research.yml` standalone, optionally setting `BLACKSPIDER_RESEARCH_BIND_IP` to a specific VM interface IP.
+
+### Container controls applied in both profiles
+
+- **`honeypot`**:
+  - Drops all Linux capabilities (`cap_drop: [ALL]`) and adds back only what `sshd` and `strace` require (`AUDIT_WRITE`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `KILL`, `NET_BIND_SERVICE`, `SETGID`, `SETUID`, `SYS_CHROOT`, `SYS_PTRACE`). Notably drops `NET_RAW`, `MKNOD`, `SETFCAP`, `SETPCAP`, and `FSETID`.
+  - Sets `security_opt: [no-new-privileges:true]` (note: `sudo` and setuid binaries fail by design inside the container).
+  - Sets `read_only: true` on the root filesystem with explicit bounded `tmpfs` mounts (`/run` 16 MiB `noexec,nosuid,nodev`, `/tmp` 64 MiB `noexec,nosuid,nodev`, `/var/tmp` 32 MiB `noexec,nosuid,nodev`, `/home/deploy` 64 MiB `nosuid,nodev`) and `shm_size: 16m`. Direct binary execution from `/tmp` fails (`noexec`), while scripts (`bash /tmp/x.sh`, `python3 /tmp/x.py`) and execution inside `/home/deploy` still work.
+  - Enforces `cpus: 1.0`, `mem_limit: 512m`, `memswap_limit: 512m`, `pids_limit: 100`, `ulimits.nofile` (`1024`/`2048`), and `restart: unless-stopped`.
+  - Mounts zero host paths and provides no Docker socket (`/var/run/docker.sock`) access; uses only named volumes (`honeypot_logs`, `honeypot_hostkeys`).
+- **`comm-agent`**:
+  - Preserves `network_mode: none`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `read_only: true`, `/tmp` 16 MiB `noexec,nosuid,nodev` `tmpfs`, and read-only access to `honeypot_logs`.
+  - Enforces `cpus: 2.0`, `mem_limit: 1g`, `memswap_limit: 1g`, `pids_limit: 128`, `ulimits.nofile` (`1024`/`2048`), and `restart: unless-stopped`.
+
+### What this hardening does and does not protect against
+
+**Protects against:**
+- Accidental LAN or internet SSH exposure during local development (`127.0.0.1:2222` default).
+- Setuid/file-capability privilege escalation inside containers (`no-new-privileges:true`), raw packet crafting/sniffing (`NET_RAW` dropped), and device node creation (`MKNOD` dropped).
+- Persistent SSH key backdoors across container restarts (`PubkeyAuthentication no` + ephemeral `/home/deploy` `tmpfs`) and SSH port/agent/X11/tunnel forwarding.
+- Root filesystem tampering and unbounded scratch writes to container overlayfs (`read_only: true` + bounded `tmpfs`), fork bombs (`pids_limit`), and host CPU/swap exhaustion (`cpus`, `mem_limit`, `memswap_limit`).
+- Direct host filesystem or Docker daemon access from `honeypot` (no host bind mounts, no Docker socket) and network reachability to/from `comm-agent` (`network_mode: none`).
+
+**Does NOT protect against:**
+- **Outbound network abuse or lateral movement from `honeypot`**: `honeynet` is a standard bridge network (Docker `internal: true` blocks published port ingress). Once authenticated, attackers retain `curl`, `wget`, `nmap`, `netcat-traditional`, `dnsutils`, `python3`, `git`, and `gcc`. Block outbound traffic (internet, RFC1918, `169.254.0.0/16`, and DNS) at the VM/host firewall (`DOCKER-USER` / `nftables`).
+- **Host kernel exploits / container escapes**: `honeypot` runs arbitrary attacker code on the shared host kernel with `SYS_PTRACE` permitted. Always run research deployments inside a dedicated, isolated VM.
+- **Raw log tampering/poisoning (`0662`) and `fake-shell` binary inspection (`0755`)**: `deploy` can still read `/usr/local/bin/bash` (`strings`) to discover `/var/log/sysstat/*` and append, spoof, or truncate `events.jsonl` and `syscalls.log`.
+- **`comm-agent` memory/disk exhaustion via log flooding**: `honeypot_logs` and `agent_output/` grow without rotation, and `Tailer` loads unread appended chunks into memory (`mem_limit: 1g` can OOM under log floods).
+- **Shell, SFTP, and subshell telemetry evasion**: SFTP (`Subsystem sftp` remains enabled), `bash -l -c ...`, subshells (`python3 -c 'pty.spawn(...)'`, `bash -s`, `dash`), detached background processes, and traces over 4 MiB are not captured per command.
 
 ## Stopping and cleaning up
 

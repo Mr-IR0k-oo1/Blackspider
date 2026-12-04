@@ -8,7 +8,7 @@ This is the developer guide: local setup, development workflow, testing and secu
 
 BlackSpider is a two-container system built from one Cargo crate at the repo root.
 
-- **`honeypot`** (`honeypot/Dockerfile`) is an SSH server on `localhost:2222`. Its login shell, the `fake-shell` binary (`src/shell.rs`), records commands and writes `strace` syscall traces to a shared volume.
+- **`honeypot`** (`honeypot/Dockerfile`) is an SSH server bound to `127.0.0.1:2222` in the default [`docker-compose.yml`](docker-compose.yml) profile (or `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222` in [`docker-compose.research.yml`](docker-compose.research.yml) for isolated-VM research deployments). Its login shell, the `fake-shell` binary (`src/shell.rs`), records commands and writes `strace` syscall traces to a shared volume.
 - **`comm-agent`** (`Dockerfile`) runs `blackspider run`, which starts two workers:
   - `cleaner` tails those logs and writes clean command and syscall datasets.
   - `intent` runs the intent pipeline: embedding → tactic classifier → transition model → MITRE ATT&CK mapping.
@@ -47,9 +47,17 @@ Without them, the honeypot and the cleaner still run, but the intent worker stop
 
 ### Step 3 — Build and run
 
+Default local profile (loopback `127.0.0.1:2222` only):
+
 ```bash
 docker compose up --build -d
 docker ps          # expect: honeypot, comm-agent
+```
+
+Isolated-VM research profile (only in a dedicated VM with outbound egress blocked at the host/VM firewall; never combine `-f docker-compose.yml -f docker-compose.research.yml`):
+
+```bash
+docker compose -f docker-compose.research.yml up --build -d
 ```
 
 ---
@@ -57,9 +65,9 @@ docker ps          # expect: honeypot, comm-agent
 ## 3. Development workflow
 
 ```bash
-cargo test                              # unit tests
+cargo test                              # unit + Compose/Dockerfile config tests
 cargo clippy --all-targets              # lints
-docker compose up --build -d            # rebuild and restart
+docker compose up --build -d            # rebuild and restart (local 127.0.0.1 profile)
 docker compose logs -f comm-agent       # cleaner and intent listener output
 docker compose logs -f honeypot         # sshd and shell activity
 ```
@@ -67,7 +75,7 @@ docker compose logs -f honeypot         # sshd and shell activity
 Exercise the pipeline:
 
 ```bash
-ssh deploy@localhost -p 2222           # password: DECOY_SSH_PASSWORD from .env
+ssh deploy@127.0.0.1 -p 2222           # password: DECOY_SSH_PASSWORD from .env
 # in the fake shell:
 whoami
 id
@@ -86,18 +94,18 @@ agent_output/intent_full_output.jsonl
 ### Conventions
 
 - **No model binaries, telemetry, or logs are committed.** Anything matching `.gitignore` stays out of `git add`; check with `git status`.
-- `docker-compose.yml` is the single wiring point for volumes, networks and limits.
+- `docker-compose.yml` (default local profile) and `docker-compose.research.yml` (isolated-VM research profile) must stay aligned on hardening, volumes, networks, and limits; `src/config.rs` tests enforce parity.
 - Workflow for a change: edit the source, run `cargo test`, rebuild, rerun the smoke test (Section 4), commit.
 
 ---
 
 ## 4. Testing
 
-`cargo test` (and `cargo test --no-default-features` for the shell-only build) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling and the intent pipeline. After any change that affects runtime behaviour, also run this manual smoke test:
+`cargo test` (and `cargo test --no-default-features` for the shell-only build) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling, the intent pipeline, and Compose/Dockerfile security invariants (loopback default binding, dropped capabilities, `read_only`, `tmpfs` mounts, resource limits, and no host mounts on `honeypot`). After any change that affects runtime behaviour, also run this manual smoke test:
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
-2. Run `ssh deploy@localhost -p 2222` and log in with the password from `.env`.
-3. Run a known mix of commands: `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`. Then run `bash`, `id`, `exit`: each must be logged as it is typed.
+2. Confirm SSH is bound only on loopback (`ss -tlnp | grep 2222` shows `127.0.0.1:2222`), then run `ssh deploy@127.0.0.1 -p 2222` and log in with the password from `.env`.
+3. Run a known mix of commands: `whoami`, `id`, `netstat -an`, `ps aux`, `cat /etc/passwd | head`, `dW5hbWU=`. Then run `bash`, `id`, `exit`: each must be logged as it is typed. Verify `read_only: true` and `tmpfs` boundaries (e.g. `touch /etc/test` fails; `touch ~/test` succeeds; direct binary execution in `/tmp` is blocked by `noexec`).
 4. Check the outputs:
    - `agent_output/clean_commands.log` holds only commands, one per line. The piped command stays whole and `dW5hbWU=` becomes `uname`.
    - `agent_output/clean_syscalls.log` holds `strace`-format lines.
@@ -115,13 +123,13 @@ The honeypot **executes attacker commands for real** (`fake-shell` runs `/bin/ba
 
 Mandatory guardrails:
 
-- **Never expose it publicly, and never deploy it on a personal network.** Run it inside an isolated VM with **outbound traffic restricted**.
+- **Keep local development bound to `127.0.0.1` (`docker-compose.yml`).** Only use [`docker-compose.research.yml`](docker-compose.research.yml) inside an isolated VM with **outbound traffic restricted** at the VM/host firewall (`DOCKER-USER` / `nftables`). Never expose either profile on a personal or production network.
 - Set `DECOY_SSH_PASSWORD` to a value used nowhere else. Anyone who can reach the SSH port is meant to guess it.
 - Don't push the honeypot image to a registry: it holds the decoy's password hash.
 - Inside `fake-shell`, run the real bash only as `/bin/bash` (`REAL_BASH`). Plain `bash` resolves to `fake-shell` itself and would recurse.
-- Grant the honeypot container no host-level privileges beyond `SYS_PTRACE`, and mount no host paths into it.
-- The comm-agent runs as non-root (UID 10001) and reads the honeypot volume read-only. Keep it that way.
-- Monitor disk usage: `strace` logs and JSONL output grow without rotation.
+- Both containers enforce `read_only: true` (with explicit bounded `tmpfs` mounts), `no-new-privileges:true`, `cap_drop: [ALL]`, resource/PID/FD limits, and `restart: unless-stopped`. On `honeypot`, add back only the minimal capabilities required by `sshd` and `strace` (`SYS_PTRACE`, dropping `NET_RAW`, `MKNOD`, `SETFCAP`, `SETPCAP`, `FSETID`), and mount **no host paths or Docker socket** into `honeypot`.
+- The `comm-agent` runs as non-root (UID 10001), keeps `network_mode: none` and `cap_drop: [ALL]`, and reads the honeypot volume read-only. Keep it that way.
+- Understand what container hardening **does not** mitigate: outbound network egress from `honeynet`, host kernel vulnerabilities, `0662` raw log tampering/flooding by `deploy`, `0755` binary inspection of `/usr/local/bin/bash`, SFTP/subshell telemetry evasion, and unrotated volume growth (`honeypot_logs` and `agent_output/`).
 - **Never commit** secrets, `.env` files, keys, generated telemetry, raw honeypot logs or model binaries. `.gitignore` encodes this policy; review `git status` before every commit.
 - Report or close any privilege-escalation path found in the fake shell or container config before taking the deployment beyond the lab.
 

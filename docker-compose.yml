@@ -1,3 +1,8 @@
+# Safe-by-default local deployment profile:
+# - Publishes SSH only on 127.0.0.1:2222 (loopback only, never LAN/internet).
+# - For an isolated-VM research deployment exposed on non-loopback interfaces,
+#   run docker-compose.research.yml standalone instead (see README.md).
+
 services:
 
   honeypot:
@@ -10,16 +15,41 @@ services:
     # What the attacker sees in the prompt and in `hostname`.
     hostname: web-prod-01
     ports:
-      - "2222:22"
+      - "127.0.0.1:2222:22"
+    cap_drop:
+      - ALL
     cap_add:
+      - AUDIT_WRITE
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+      - SYS_CHROOT
+      # Required by Docker's default seccomp policy for `strace -f`.
       - SYS_PTRACE
     networks:
       - honeynet
+    read_only: true
     volumes:
       - honeypot_logs:/var/log/sysstat
       - honeypot_hostkeys:/var/lib/ssh-hostkeys
+    tmpfs:
+      - /run:rw,noexec,nosuid,nodev,size=16m
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+      - /var/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+      - /home/deploy:rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0750
+    shm_size: 16m
+    cpus: 1.0
     mem_limit: 512m
+    memswap_limit: 512m
     pids_limit: 100
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 2048
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -37,10 +67,22 @@ services:
     # The agent only reads and writes files; no network means nothing in the
     # honeypot can reach it, and it can reach nothing.
     network_mode: none
+    cap_drop:
+      - ALL
+    read_only: true
     volumes:
       - honeypot_logs:/var/log/sysstat:ro
       - ./agent_output:/agent/output
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cpus: 2.0
     mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 2048
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
