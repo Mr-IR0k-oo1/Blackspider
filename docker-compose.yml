@@ -32,6 +32,16 @@ services:
       - SYS_PTRACE
     networks:
       - honeynet
+    dns:
+      - 192.0.2.53
+    dns_search:
+      - invalid
+    dns_opt:
+      - timeout:1
+      - attempts:1
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
+      - net.ipv6.conf.default.disable_ipv6=1
     read_only: true
     volumes:
       - honeypot_logs:/var/log/sysstat
@@ -100,6 +110,15 @@ secrets:
 networks:
   honeynet:
     driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-honeynet
+      com.docker.network.bridge.enable_icc: "false"
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24
+          gateway: 172.30.99.1
 
 volumes:
   honeypot_logs:

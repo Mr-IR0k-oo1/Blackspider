@@ -59,6 +59,10 @@ impl Paths {
         self.output_dir.join("clean_syscalls.log")
     }
 
+    pub fn network_attempts(&self) -> PathBuf {
+        self.output_dir.join("network_attempts.jsonl")
+    }
+
     pub fn intent_summary(&self) -> PathBuf {
         self.output_dir.join("intent_output_log.jsonl")
     }
@@ -76,6 +80,7 @@ mod tests {
     const RESEARCH_COMPOSE: &str = include_str!("../docker-compose.research.yml");
     const HONEYPOT_DOCKERFILE: &str = include_str!("../honeypot/Dockerfile");
     const AGENT_DOCKERFILE: &str = include_str!("../Dockerfile");
+    const EGRESS_FIREWALL: &str = include_str!("../deploy/egress-firewall.sh");
 
     fn service_block(compose: &str, service: &str) -> String {
         let header = format!("  {service}:");
@@ -216,6 +221,24 @@ mod tests {
             for limit in ["cpus:", "mem_limit:", "memswap_limit:", "pids_limit:", "ulimits:", "shm_size:"] {
                 assert!(honeypot.contains(limit), "{name} honeypot missing {limit}");
             }
+            assert_eq!(yaml_list(&honeypot, "dns"), vec!["192.0.2.53"], "{name} must sinkhole Docker DNS");
+            assert_eq!(yaml_list(&honeypot, "dns_search"), vec!["invalid"]);
+            let dns_opt = yaml_list(&honeypot, "dns_opt");
+            assert!(dns_opt.contains(&"timeout:1".into()) && dns_opt.contains(&"attempts:1".into()));
+            let sysctls = yaml_list(&honeypot, "sysctls");
+            assert!(sysctls.contains(&"net.ipv6.conf.all.disable_ipv6=1".into()));
+            assert!(sysctls.contains(&"net.ipv6.conf.default.disable_ipv6=1".into()));
+
+            for net_setting in [
+                "enable_ipv6: false",
+                "com.docker.network.bridge.name: br-honeynet",
+                r#"com.docker.network.bridge.enable_icc: "false""#,
+                r#"com.docker.network.bridge.enable_ip_masquerade: "false""#,
+                "subnet: 172.30.99.0/24",
+                "gateway: 172.30.99.1",
+            ] {
+                assert!(compose.contains(net_setting), "{name} missing network containment `{net_setting}`");
+            }
 
             let tmpfs = yaml_list(&honeypot, "tmpfs");
             for prefix in ["/run:", "/tmp:", "/var/tmp:", "/home/deploy:"] {
@@ -256,6 +279,7 @@ mod tests {
     #[test]
     fn dockerfiles_enforce_expected_users_and_sshd_hardening() {
         for setting in [
+            "AddressFamily inet",
             "AllowUsers deploy",
             "PermitRootLogin no",
             "PubkeyAuthentication no",
@@ -275,5 +299,24 @@ mod tests {
         assert!(HONEYPOT_DOCKERFILE.contains("mkdir -p /run/sshd"));
         assert!(AGENT_DOCKERFILE.contains("--uid 10001 --gid 10001 agent"));
         assert!(AGENT_DOCKERFILE.contains("USER agent"));
+    }
+
+    #[test]
+    fn egress_firewall_script_enforces_bridge_containment_and_emergency_stop() {
+        for expected in [
+            "br-honeynet",
+            "172.30.99.0/24",
+            "192.0.2.53",
+            "DOCKER-USER",
+            "INPUT",
+            "--sport 22 -m conntrack --ctstate ESTABLISHED",
+            "BLACKSPIDER_EGRESS_DROP:",
+            "-j DROP",
+            "emergency-stop)",
+            "verify)",
+            "docker network disconnect -f",
+        ] {
+            assert!(EGRESS_FIREWALL.contains(expected), "deploy/egress-firewall.sh missing `{expected}`");
+        }
     }
 }

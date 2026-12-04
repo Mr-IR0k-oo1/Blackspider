@@ -4,6 +4,7 @@ use crate::events::{CleanCommand, Event, EventKind};
 use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use serde::Serialize;
 
 /// Lenient base64: padding is required, but
 /// non-canonical trailing bits are accepted.
@@ -68,6 +69,90 @@ pub fn clean_event(line: &str) -> Option<CleanCommand> {
     let decoded = decode_if_encoded(typed);
     let raw = (decoded != typed).then(|| typed.to_owned());
     Some(CleanCommand { ts: event.ts, session: event.session, src_ip: event.src_ip, cmd: decoded, raw })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NetworkAttempt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
+    pub syscall: String,
+    pub family: String,
+    pub dst_ip: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dst_port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    pub raw: String,
+}
+
+fn parse_pid_and_rest(line: &str) -> (Option<u32>, &str) {
+    let trimmed = line.trim();
+    if let Some(after) = trimmed.strip_prefix("[pid")
+        && let Some((pid_part, rest)) = after.split_once(']')
+        && let Ok(pid) = pid_part.trim().parse::<u32>()
+    {
+        return (Some(pid), rest.trim_start());
+    }
+    if let Some((first, rest)) = trimmed.split_once(char::is_whitespace)
+        && let Ok(pid) = first.parse::<u32>()
+    {
+        return (Some(pid), rest.trim_start());
+    }
+    (None, trimmed)
+}
+
+fn extract_quoted_after(text: &str, needle: &str) -> Option<String> {
+    let idx = text.find(needle)?;
+    let after = &text[idx + needle.len()..];
+    let q_start = after.find('"')? + 1;
+    let rest = &after[q_start..];
+    let q_end = rest.find('"')?;
+    Some(rest[..q_end].to_owned())
+}
+
+fn extract_port(text: &str) -> Option<u16> {
+    let idx = text.find("htons(")?;
+    let after = &text[idx + "htons(".len()..];
+    let end = after.find(')')?;
+    after[..end].trim().parse().ok()
+}
+
+/// Extracts an attempted outbound IPv4/IPv6 network syscall (`connect`, `sendto`,
+/// `sendmsg`) from a single `strace` output line without blocking execution.
+pub fn extract_network_attempt(line: &str) -> Option<NetworkAttempt> {
+    let raw = line.trim();
+    let (pid, call) = parse_pid_and_rest(raw);
+    let syscall = ["connect", "sendto", "sendmsg"]
+        .into_iter()
+        .find(|name| call.strip_prefix(name).is_some_and(|rest| rest.starts_with('(')))?;
+
+    let (family, dst_ip) = if call.contains("sa_family=AF_INET6") {
+        let ip = extract_quoted_after(call, "inet_pton(AF_INET6,")
+            .or_else(|| extract_quoted_after(call, "inet6_pton("))?;
+        ("AF_INET6", ip)
+    } else if call.contains("sa_family=AF_INET") {
+        let ip = extract_quoted_after(call, "inet_addr(")?;
+        ("AF_INET", ip)
+    } else {
+        return None;
+    };
+
+    let dst_port = extract_port(call);
+    let result = if call.ends_with("<unfinished ...>") {
+        Some("unfinished".to_owned())
+    } else {
+        call.rsplit_once(") = ").map(|(_, res)| res.trim().to_owned())
+    };
+
+    Some(NetworkAttempt {
+        pid,
+        syscall: syscall.to_owned(),
+        family: family.to_owned(),
+        dst_ip,
+        dst_port,
+        result,
+        raw: raw.to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -155,5 +240,47 @@ mod tests {
         assert!(clean_event(&command_line("exit")).is_none());
         assert!(clean_event(&command_line("   ")).is_none());
         assert!(clean_event("not json").is_none());
+    }
+
+    #[test]
+    fn extracts_ipv4_connect_attempts() {
+        let line = r#"421  connect(3, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("93.184.216.34")}, 16) = -1 ETIMEDOUT (Connection timed out)"#;
+        let a = extract_network_attempt(line).unwrap();
+        assert_eq!(a.pid, Some(421));
+        assert_eq!(a.syscall, "connect");
+        assert_eq!(a.family, "AF_INET");
+        assert_eq!(a.dst_ip, "93.184.216.34");
+        assert_eq!(a.dst_port, Some(443));
+        assert_eq!(a.result.as_deref(), Some("-1 ETIMEDOUT (Connection timed out)"));
+
+        let unfinished = r#"[pid  901] connect(4, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr("169.254.169.254")}, 16 <unfinished ...>"#;
+        let b = extract_network_attempt(unfinished).unwrap();
+        assert_eq!(b.pid, Some(901));
+        assert_eq!(b.dst_ip, "169.254.169.254");
+        assert_eq!(b.dst_port, Some(80));
+        assert_eq!(b.result.as_deref(), Some("unfinished"));
+    }
+
+    #[test]
+    fn extracts_ipv6_and_udp_sendto_attempts() {
+        let v6 = r#"connect(5, {sa_family=AF_INET6, sin6_port=htons(853), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2001:4860:4860::8888", &sin6_addr), sin6_scope_id=0}, 28) = -1 ENETUNREACH (Network is unreachable)"#;
+        let a = extract_network_attempt(v6).unwrap();
+        assert_eq!(a.pid, None);
+        assert_eq!(a.family, "AF_INET6");
+        assert_eq!(a.dst_ip, "2001:4860:4860::8888");
+        assert_eq!(a.dst_port, Some(853));
+
+        let udp = r#"88   sendto(3, "\x12\x34", 2, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("8.8.8.8")}, 16) = -1 EPERM (Operation not permitted)"#;
+        let b = extract_network_attempt(udp).unwrap();
+        assert_eq!(b.syscall, "sendto");
+        assert_eq!(b.dst_ip, "8.8.8.8");
+        assert_eq!(b.dst_port, Some(53));
+    }
+
+    #[test]
+    fn ignores_local_unix_or_non_network_syscalls() {
+        assert!(extract_network_attempt(r#"connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT"#).is_none());
+        assert!(extract_network_attempt(r#"execve("/usr/bin/curl", ["curl", "1.1.1.1"], 0x7fff) = 0"#).is_none());
+        assert!(extract_network_attempt("").is_none());
     }
 }

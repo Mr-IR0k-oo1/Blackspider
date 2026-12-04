@@ -11,6 +11,7 @@ BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It re
 | `clean_commands.log` | One executed command per line. Base64 and hex payloads are decoded. |
 | `clean_events.jsonl` | The same commands with timestamp, session id, source IP and the typed form when decoding changed it |
 | `clean_syscalls.log` | Raw `strace` output for every command |
+| `network_attempts.jsonl` | Attempted outbound IPv4/IPv6 network syscalls (`connect`, `sendto`, `sendmsg`) extracted from `syscalls.log` |
 | `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
 | `intent_full_output.jsonl` | Per command: the probability of every tactic |
 
@@ -226,21 +227,89 @@ BlackSpider ships two explicit Compose files so local development is never publi
   - Preserves `network_mode: none`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `read_only: true`, `/tmp` 16 MiB `noexec,nosuid,nodev` `tmpfs`, and read-only access to `honeypot_logs`.
   - Enforces `cpus: 2.0`, `mem_limit: 1g`, `memswap_limit: 1g`, `pids_limit: 128`, `ulimits.nofile` (`1024`/`2048`), and `restart: unless-stopped`.
 
+### Outbound network containment (defense in depth)
+
+An attacker inside `honeypot` must never be able to reach the internet, host LAN, cloud metadata (`169.254.0.0/16`), host/Docker services, or `comm-agent`, while inbound SSH on port `2222` remains functional and without using privileged containers or `network_mode: host`.
+
+#### Layer 1 — Docker & container configuration
+- **`comm-agent`**: Uses `network_mode: none` (zero non-loopback interfaces; isolated from `honeypot` and all external networks).
+- **Deterministic bridge (`honeynet`)**: Configures `br-honeynet` (`172.30.99.0/24`, gateway `172.30.99.1`), disables inter-container communication (`enable_icc: "false"`), disables outbound NAT (`enable_ip_masquerade: "false"`), and sets `enable_ipv6: false`.
+- **Docker embedded DNS (`127.0.0.11`) sinkhole**: On user-defined bridges, `dockerd` forwards `127.0.0.11` DNS lookups from the host namespace, bypassing `DOCKER-USER`. Setting `dns: [192.0.2.53]` (RFC 5737 `TEST-NET-1`), `dns_search: [invalid]`, and `dns_opt: [timeout:1, attempts:1]` prevents `dockerd` from contacting the host's real upstream resolvers.
+- **IPv6 disabled**: Container sysctls (`net.ipv6.conf.{all,default}.disable_ipv6=1`) and `sshd` `AddressFamily inet` prevent IPv6 egress paths.
+
+#### Layer 2 — Host / VM firewall enforcement (mandatory)
+Docker's `internal: true` removes the default gateway and breaks return routing for remote inbound SSH connections. On a Linux host/VM, enforce stateful default-deny egress on `br-honeynet` using [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh):
+
+```bash
+sudo ./deploy/egress-firewall.sh apply
+sudo ./deploy/egress-firewall.sh status
+```
+
+This hooks `BS_EGRESS_FWD` into `DOCKER-USER` (`FORWARD`) and `BS_EGRESS_IN` into `INPUT` for `br-honeynet` / `172.30.99.0/24`, installs `ip6tables` drop guards, and blackholes `192.0.2.53/32` (`OUTPUT` drop + `ip route replace blackhole 192.0.2.53/32`):
+- **Permitted**: Only established SSH reply packets (`-p tcp --sport 22 -m conntrack --ctstate ESTABLISHED`).
+- **Logged & dropped**: Every other packet from `br-honeynet` hits rate-limited kernel logging (`BLACKSPIDER_EGRESS_DROP: `) and unconditional `DROP`.
+
+#### Threat model by protocol & evasion path
+
+| Vector | How it is blocked | How attempts are observed |
+|---|---|---|
+| **DNS** (`127.0.0.11` stub, `@8.8.8.8` UDP/TCP, DoT/DoH) | `dockerd` stub points to blackholed `192.0.2.53`; direct DNS UDP/TCP/TLS dropped by `DOCKER-USER` + `INPUT`. | `BLACKSPIDER_EGRESS_DROP` / `BLACKSPIDER_DNS_SINK_DROP` kernel logs + `network_attempts.jsonl`. |
+| **TCP** (internet, RFC1918 LAN, cloud IMDS `169.254.169.254`, host gateway `172.30.99.1`, Docker ports) | No `MASQUERADE`; `BS_EGRESS_FWD` + `BS_EGRESS_IN` drop all non-`sport 22 ESTABLISHED` TCP. | Kernel `LOG` on dropped SYNs + `strace` `connect` in `network_attempts.jsonl`. |
+| **UDP** (QUIC, WireGuard, OpenVPN, NTP, raw UDP probes) | Dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN` (never matches TCP `sport 22`). | Kernel `LOG` + `connect`/`sendto`/`sendmsg` in `network_attempts.jsonl`. |
+| **ICMP** (`ping`, ICMP tunneling) | Dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN` (only `ESTABLISHED` TCP `sport 22` allowed; no `RELATED` ICMP). | Kernel `LOG` (`PROTO=ICMP`). |
+| **Proxies & tunnels** (`ssh -L/-R/-D/-w`, SOCKS/HTTP CONNECT, reverse proxies, DNS/ICMP tunnels) | SSH forwarding disabled in `10-server.conf`; outbound proxy/tunnel legs blocked by `DOCKER-USER` + `INPUT` + `dns` sinkhole. | `events.jsonl` (SSH command), kernel `LOG`, and `network_attempts.jsonl`. |
+
+#### Verification procedure (proving denied egress & preserved SSH)
+
+```bash
+# 1. Start the stack and apply host firewall rules
+docker compose up --build -d
+sudo ./deploy/egress-firewall.sh apply
+
+# 2. Verify inbound SSH works while all outbound protocols fail inside honeypot
+./deploy/egress-firewall.sh verify
+
+# 3. Trigger a logged command via SSH and confirm telemetry (no packet leaves)
+ssh deploy@127.0.0.1 -p 2222 'curl -s --connect-timeout 2 http://1.1.1.1/ || true'
+sudo journalctl -k -g BLACKSPIDER_EGRESS_DROP -n 20
+tail -n 5 agent_output/network_attempts.jsonl
+```
+
+#### Emergency-stop procedure
+
+If active compromise escapes expected bounds or outbound leakage is suspected:
+
+```bash
+# Option A: Automated firewall kill-switch + container network severance + stop
+sudo ./deploy/egress-firewall.sh emergency-stop
+
+# Option B: Manual immediate commands (blocks br-honeynet before stopping container)
+sudo iptables -I DOCKER-USER 1 -i br-honeynet -j DROP
+sudo iptables -I DOCKER-USER 1 -o br-honeynet -j DROP
+sudo iptables -I INPUT 1 -i br-honeynet -j DROP
+sudo iptables -I OUTPUT 1 -o br-honeynet -j DROP
+docker network disconnect -f blackspider_honeynet honeypot || true
+docker compose stop honeypot
+```
+
+Preserve `agent_output/`, `honeypot_logs`, and `journalctl -k` logs for forensics before running `docker compose down -v` or `sudo ./deploy/egress-firewall.sh remove`.
+
 ### What this hardening does and does not protect against
 
 **Protects against:**
 - Accidental LAN or internet SSH exposure during local development (`127.0.0.1:2222` default).
+- Outbound internet, LAN/RFC1918, cloud metadata, Docker bridge (`br-honeynet` ICC / host `172.30.99.1`), IPv6, and `127.0.0.11` DNS exfiltration **when both Compose config and host firewall rules (`deploy/egress-firewall.sh apply`) are active**.
 - Setuid/file-capability privilege escalation inside containers (`no-new-privileges:true`), raw packet crafting/sniffing (`NET_RAW` dropped), and device node creation (`MKNOD` dropped).
 - Persistent SSH key backdoors across container restarts (`PubkeyAuthentication no` + ephemeral `/home/deploy` `tmpfs`) and SSH port/agent/X11/tunnel forwarding.
 - Root filesystem tampering and unbounded scratch writes to container overlayfs (`read_only: true` + bounded `tmpfs`), fork bombs (`pids_limit`), and host CPU/swap exhaustion (`cpus`, `mem_limit`, `memswap_limit`).
 - Direct host filesystem or Docker daemon access from `honeypot` (no host bind mounts, no Docker socket) and network reachability to/from `comm-agent` (`network_mode: none`).
 
 **Does NOT protect against:**
-- **Outbound network abuse or lateral movement from `honeypot`**: `honeynet` is a standard bridge network (Docker `internal: true` blocks published port ingress). Once authenticated, attackers retain `curl`, `wget`, `nmap`, `netcat-traditional`, `dnsutils`, `python3`, `git`, and `gcc`. Block outbound traffic (internet, RFC1918, `169.254.0.0/16`, and DNS) at the VM/host firewall (`DOCKER-USER` / `nftables`).
+- **Docker without host firewall rules**: Compose `enable_ip_masquerade: "false"` and `dns: 192.0.2.53` alone do **not** block un-NATted traffic to the host bridge (`172.30.99.1`), host services, or routed LAN/metadata networks. You MUST apply [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) (or equivalent host `nftables`/`iptables`) on a Linux host/VM.
 - **Host kernel exploits / container escapes**: `honeypot` runs arbitrary attacker code on the shared host kernel with `SYS_PTRACE` permitted. Always run research deployments inside a dedicated, isolated VM.
 - **Raw log tampering/poisoning (`0662`) and `fake-shell` binary inspection (`0755`)**: `deploy` can still read `/usr/local/bin/bash` (`strings`) to discover `/var/log/sysstat/*` and append, spoof, or truncate `events.jsonl` and `syscalls.log`.
-- **`comm-agent` memory/disk exhaustion via log flooding**: `honeypot_logs` and `agent_output/` grow without rotation, and `Tailer` loads unread appended chunks into memory (`mem_limit: 1g` can OOM under log floods).
-- **Shell, SFTP, and subshell telemetry evasion**: SFTP (`Subsystem sftp` remains enabled), `bash -l -c ...`, subshells (`python3 -c 'pty.spawn(...)'`, `bash -s`, `dash`), detached background processes, and traces over 4 MiB are not captured per command.
+- **`comm-agent` memory/disk exhaustion via log flooding**: `honeypot_logs` and `agent_output/` grow without rotation, and `Tailer` loads unread appended chunks into memory (`mem_limit: 1g` can OOM under log floods). Firewall `LOG` is rate-limited (`30/min`, burst `60`) to protect host logs while `DROP` stays unconditional.
+- **Shell, SFTP, and subshell telemetry evasion**: SFTP (`Subsystem sftp` remains enabled), `bash -l -c ...`, subshells (`python3 -c 'pty.spawn(...)'`, `bash -s`, `dash`), detached background processes, and traces over 4 MiB are not captured per command in `events.jsonl`/`network_attempts.jsonl` (use host firewall logs for bypassed egress attempts).
 
 ## Stopping and cleaning up
 
@@ -268,7 +337,7 @@ docker compose down -v   # also delete the raw-log volume
 - An attacker who guesses the log path can still append to or truncate the logs; they just can't read or delete them.
 - The attacker can find `strace` in the process list, a known honeypot tell.
 - Logs are not rotated.
-- There is no egress control: restrict outbound traffic at the VM or host firewall.
+- Outbound containment requires applying the Linux host/VM firewall rules ([`deploy/egress-firewall.sh`](deploy/egress-firewall.sh)) alongside the Compose network configuration.
 
 ## Roadmap
 

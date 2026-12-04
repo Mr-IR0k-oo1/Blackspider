@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use blackspider::classifier::IntentClassifier;
-use blackspider::cleaner::clean_event;
+use blackspider::cleaner::{clean_event, extract_network_attempt};
 use blackspider::config::Paths;
 use blackspider::embedding::EmbeddingModel;
 use blackspider::events::CleanCommand;
@@ -66,6 +66,12 @@ fn run_cleaner(paths: &Paths) -> Result<()> {
         events.commit()?;
 
         let calls = syscalls.read_new_lines()?;
+        let attempts: Vec<String> = calls
+            .iter()
+            .filter_map(|l| extract_network_attempt(l))
+            .filter_map(|a| serde_json::to_string(&a).ok())
+            .collect();
+        append_lines(&paths.network_attempts(), attempts)?;
         append_lines(&paths.clean_syscalls(), calls.into_iter().filter(|l| !l.trim().is_empty()))?;
         syscalls.commit()?;
 

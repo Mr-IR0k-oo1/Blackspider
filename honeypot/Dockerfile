@@ -47,6 +47,7 @@ RUN rm -f /etc/ssh/ssh_host_* && \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ed25519_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_ecdsa_key' \
         'HostKey /var/lib/ssh-hostkeys/ssh_host_rsa_key' \
+        'AddressFamily inet' \
         'AllowUsers deploy' \
         'PermitRootLogin no' \
         'PubkeyAuthentication no' \
