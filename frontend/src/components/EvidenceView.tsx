@@ -145,6 +145,19 @@ export function EvidenceView({ events, authEvents, networkAttempts, onInspectEve
       </div>
 
       <article className="panel">
+        <p className="tab-guide">
+          {activeTab === "decoded" &&
+            "Cleaned shell commands with Base64/Hex decoding, exit codes, and trace lifecycle status."}
+          {activeTab === "syscalls" &&
+            "Kernel-level strace -f system calls grouped by process, file, and network activity."}
+          {activeTab === "network" &&
+            "Denied outbound connections and DNS sinkhole attempts captured from syscalls and host firewall."}
+          {activeTab === "auth" &&
+            "OpenSSH login attempts, brute-force failures, and session open/close correlation records."}
+          {activeTab === "jsonl" &&
+            "Raw structured JSONL event records for export, auditing, or external SIEM ingestion."}
+        </p>
+
         <div className="filter-bar">
           <label className="inline-search">
             <Search size={14} aria-hidden="true" />

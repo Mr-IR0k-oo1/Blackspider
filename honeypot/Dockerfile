@@ -9,6 +9,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY data ./data
 COPY fixtures ./fixtures
+COPY deploy/persona ./deploy/persona
 RUN cargo build --release --locked --no-default-features --bin fake-shell --bin auth-logger
 
 FROM ubuntu:22.04

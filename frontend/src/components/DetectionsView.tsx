@@ -1,7 +1,22 @@
 import { ArrowRight, ChevronRight, ShieldAlert } from "lucide-react";
 import { useMemo } from "react";
-import { compareSeverity, formatUtcStamp, tacticName, tacticTone } from "../data/sampleTelemetry";
+import { cleanMitreDescription, compareSeverity, formatUtcStamp, MITRE_TACTICS, tacticName, tacticTone } from "../data/sampleTelemetry";
 import type { CommandTelemetry, DetectionRecord } from "../types/telemetry";
+
+const KILL_CHAIN_TACTICS = [
+  "TA0001",
+  "TA0002",
+  "TA0003",
+  "TA0004",
+  "TA0005",
+  "TA0006",
+  "TA0007",
+  "TA0008",
+  "TA0009",
+  "TA0010",
+  "TA0011",
+  "TA0040",
+] as const;
 
 interface DetectionsViewProps {
   events: CommandTelemetry[];
@@ -102,9 +117,37 @@ export function DetectionsView({ events, detections, onInspectEvent, onOpenSessi
           </p>
         </div>
         <span className="mono-badge">
-          {orderedDetections.length} rule detections · {techniques.length} techniques
+          {orderedDetections.length} rule detections · {tacticCards.length}/12 tactics · {techniques.length} techniques
         </span>
       </div>
+
+      <article className="panel">
+        <div className="panel__head">
+          <div>
+            <h2>12-Tactic ATT&amp;CK coverage</h2>
+            <p className="panel-explainer">
+              Kill-chain view of all 12 Linux tactics supported by the MiniLM intent classifier. Highlighted cells were
+              observed in this dataset.
+            </p>
+          </div>
+          <span className="mono-badge">{tacticCards.length} of 12 observed</span>
+        </div>
+        <div className="coverage-grid">
+          {KILL_CHAIN_TACTICS.map(tid => {
+            const matched = tacticCards.find(c => c.id === tid);
+            const count = matched?.events.length ?? 0;
+            return (
+              <div key={tid} className={`coverage-cell ${count > 0 ? "coverage-cell--active" : ""}`}>
+                <div className="coverage-cell__top">
+                  <span>{tid}</span>
+                  <strong>{count > 0 ? `${count} cmd${count === 1 ? "" : "s"}` : "—"}</strong>
+                </div>
+                <span className="coverage-cell__name">{MITRE_TACTICS[tid]?.name ?? tid}</span>
+              </div>
+            );
+          })}
+        </div>
+      </article>
 
       {orderedDetections.length > 0 && (
         <article className="panel">
@@ -238,7 +281,7 @@ export function DetectionsView({ events, detections, onInspectEvent, onOpenSessi
                     {tech.tacticId} · {tech.tacticName}
                   </span>
                 </div>
-                {tech.description && <p>{tech.description}</p>}
+                {tech.description && <p>{cleanMitreDescription(tech.description)}</p>}
               </div>
               <div className="technique-table__commands">
                 {tech.matches.map(ev => (

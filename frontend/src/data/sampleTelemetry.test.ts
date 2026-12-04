@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  createSampleDataset,
+  cleanMitreDescription,
+  createEmptyDataset,
   parseAnalystApiSnapshot,
   parseStraceLine,
   parseTelemetryBundle,
@@ -15,15 +16,14 @@ function readFixture(name: string): string {
 }
 
 describe("BlackSpider frontend telemetry parser", () => {
-  test("built-in sample dataset exposes correlated v1 streams", () => {
-    const ds = createSampleDataset();
-    expect(ds.source).toBe("sample");
-    expect(ds.events.length).toBeGreaterThanOrEqual(8);
-    expect(ds.sessions.length).toBeGreaterThanOrEqual(3);
-    expect(ds.authEvents.length).toBeGreaterThanOrEqual(5);
-    expect(ds.networkAttempts.length).toBeGreaterThanOrEqual(2);
-    expect(ds.detections.length).toBeGreaterThanOrEqual(4);
-    expect(ds.storageStatus?.limit_policy).toBe("rotate_and_prune");
+  test("createEmptyDataset initializes live-idle state with zero mock records", () => {
+    const ds = createEmptyDataset();
+    expect(ds.source).toBe("live-idle");
+    expect(ds.events.length).toBe(0);
+    expect(ds.sessions.length).toBe(0);
+    expect(ds.authEvents.length).toBe(0);
+    expect(ds.networkAttempts.length).toBe(0);
+    expect(ds.detections.length).toBe(0);
   });
 
   test("parseStraceLine supports both raw and strace -ttt timestamped lines", () => {
@@ -163,5 +163,65 @@ describe("BlackSpider frontend telemetry parser", () => {
     expect(ds.events[0]?.cmd).toBe("uname");
     expect(ds.events[0]?.raw).toBe("dW5hbWU=");
     expect(ds.events[0]?.syscalls.length).toBe(1);
+  });
+
+  test("parseAnalystApiSnapshot preserves enriched ML intent fields and storage_status", () => {
+    const ds = parseAnalystApiSnapshot({
+      schema_version: 1,
+      generated_at: "2026-12-04T09:05:00Z",
+      dataset_label: "live:/tmp/out",
+      storage_status: {
+        limit_policy: "halt_writes",
+        any_limit_reached: false,
+        any_writes_halted: false,
+        agent_output: { total_bytes: 4096, budget_bytes: 1048576, usage_pct: 0.4 },
+      },
+      sessions: [{ session_id: "s-2", src_ip: "198.51.100.7", user: "deploy", ended_at: null }],
+      detections: [],
+      network_attempts: [],
+      commands: [
+        {
+          command_id: "s-2-c0001",
+          session_id: "s-2",
+          src_ip: "198.51.100.7",
+          ts: "2026-12-04T09:04:00Z",
+          normalized_command: "cat /etc/shadow",
+          was_decoded: false,
+          trace_status: "captured",
+          trace_bytes: 120,
+          trace_truncated: false,
+          related_detection_ids: [],
+          ml_hint: {
+            command_id: "s-2-c0001",
+            session_id: "s-2",
+            previous_tactic: "TA0007",
+            predicted_tactic_id: "TA0006",
+            predicted_tactic_name: "Credential Access",
+            confidence: 0.93,
+            likely_next_tactics: [{ tactic_id: "TA0004", probability: 0.41 }],
+            possible_techniques: [
+              {
+                technique_id: "T1003.008",
+                name: "/etc/passwd and /etc/shadow",
+                description: "Adversaries may attempt to dump [OS Credential Dumping](https://attack.mitre.org/techniques/T1003).(Citation: Linux)",
+              },
+            ],
+            session_progression: ["TA0007", "TA0006"],
+            all_tactic_probabilities: { TA0006: 0.93, TA0007: 0.05, TA0004: 0.02 },
+          },
+        },
+      ],
+    });
+
+    expect(ds.storageStatus?.limit_policy).toBe("halt_writes");
+    expect(ds.storageStatus?.agent_output?.usage_pct).toBe(0.4);
+    expect(ds.events[0]?.previous_tactic).toBe("TA0007");
+    expect(ds.events[0]?.likely_next_tactics[0]?.tactic_id).toBe("TA0004");
+    expect(ds.events[0]?.possible_techniques[0]?.technique_id).toBe("T1003.008");
+    expect(ds.events[0]?.session_progression).toEqual(["TA0007", "TA0006"]);
+    expect(ds.events[0]?.all_tactic_probabilities.TA0006).toBe(0.93);
+    expect(cleanMitreDescription(ds.events[0]?.possible_techniques[0]?.description ?? "")).toBe(
+      "Adversaries may attempt to dump OS Credential Dumping."
+    );
   });
 });

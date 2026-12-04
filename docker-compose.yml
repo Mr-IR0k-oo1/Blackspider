@@ -1,7 +1,14 @@
-# Safe-by-default local deployment profile:
-# - Publishes SSH only on 127.0.0.1:2222 (loopback only, never LAN/internet).
-# - For an isolated-VM research deployment exposed on non-loopback interfaces,
-#   run docker-compose.research.yml standalone instead (see README.md).
+# BlackSpider Research VM Honeypot Deployment (ISOLATED VM ONLY).
+#
+# Single unified Compose stack for an isolated research VM:
+#   docker compose up --build -d
+#
+# Prerequisites before starting:
+# - Dedicated isolated VM (never a personal workstation or production LAN).
+# - Host/VM firewall blocking honeypot outbound traffic (internet, RFC1918,
+#   169.254.0.0/16 metadata, and unrestricted DNS) via DOCKER-USER / nftables.
+# - Optional: set BLACKSPIDER_RESEARCH_BIND_IP=<vm-nic-ip> to bind a single
+#   lab interface instead of 0.0.0.0.
 
 services:
 
@@ -15,7 +22,7 @@ services:
     # What the attacker sees in the prompt and in `hostname`.
     hostname: web-prod-01
     ports:
-      - "127.0.0.1:2222:22"
+      - "${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222:22"
     cap_drop:
       - ALL
     cap_add:

@@ -32,8 +32,7 @@ use blackspider::shell::{Identity, RunOutcome, Runner, Shell};
 use blackspider::storage::{atomic_write, enforce_retention, rotate_file};
 use blackspider::tail::Tailer;
 
-const DEFAULT_COMPOSE: &str = include_str!("../docker-compose.yml");
-const RESEARCH_COMPOSE: &str = include_str!("../docker-compose.research.yml");
+const RESEARCH_COMPOSE: &str = include_str!("../docker-compose.yml");
 const HONEYPOT_DOCKERFILE: &str = include_str!("../honeypot/Dockerfile");
 const AGENT_DOCKERFILE: &str = include_str!("../Dockerfile");
 const EGRESS_FIREWALL: &str = include_str!("../deploy/egress-firewall.sh");
@@ -64,17 +63,13 @@ impl Runner for CannedRunner {
 }
 
 #[test]
-fn eval_docker_hardening_and_localhost_default_binding() {
-    // Default compose profile binds SSH solely to loopback and blocks container/host escape paths.
-    assert!(DEFAULT_COMPOSE.contains("\"127.0.0.1:2222:22\""));
-    assert!(!DEFAULT_COMPOSE.contains("0.0.0.0"));
+fn eval_docker_hardening_and_research_vm_binding() {
+    // Single Research VM compose profile binds SSH to BLACKSPIDER_RESEARCH_BIND_IP (default 0.0.0.0:2222)
+    // and enforces container/host containment.
     assert!(RESEARCH_COMPOSE.contains("${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222:22"));
 
-    for (name, compose) in [
-        ("docker-compose.yml", DEFAULT_COMPOSE),
-        ("docker-compose.research.yml", RESEARCH_COMPOSE),
-    ] {
-        assert!(!compose.contains("privileged: true"), "{name} must never enable privileged mode");
+    let (name, compose) = ("docker-compose.yml", RESEARCH_COMPOSE);
+    assert!(!compose.contains("privileged: true"), "{name} must never enable privileged mode");
         assert!(!compose.contains("docker.sock"), "{name} must never mount Docker socket");
         assert!(!compose.contains("network_mode: host"), "{name} must never use host networking");
         for control in [
@@ -93,8 +88,7 @@ fn eval_docker_hardening_and_localhost_default_binding() {
             &format!("honeypot_logs:{DEFAULT_LOG_DIR}"),
             &format!("honeypot_logs:{DEFAULT_LOG_DIR}:ro"),
         ] {
-            assert!(compose.contains(control), "{name} missing hardening control `{control}`");
-        }
+        assert!(compose.contains(control), "{name} missing hardening control `{control}`");
     }
 
     assert!(HONEYPOT_DOCKERFILE.contains("PubkeyAuthentication no"));

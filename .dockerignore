@@ -4,6 +4,7 @@
 target/
 honeypot/
 agent_output/
+.run/
 *.md
 LICENSE
 .clawness/

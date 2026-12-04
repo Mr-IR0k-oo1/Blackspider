@@ -6,6 +6,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY data ./data
 COPY fixtures ./fixtures
+COPY deploy/persona ./deploy/persona
 RUN cargo build --release --locked --bin blackspider
 
 FROM debian:trixie-slim

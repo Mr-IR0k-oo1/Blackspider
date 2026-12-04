@@ -62,10 +62,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate Compose profiles
+      - name: Validate Compose config
         run: |
           docker compose -f docker-compose.yml config --quiet
-          docker compose -f docker-compose.research.yml config --quiet
 
       - name: Validate bash smoke & firewall scripts syntax
         run: bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh

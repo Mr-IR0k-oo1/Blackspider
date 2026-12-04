@@ -103,6 +103,25 @@ export function SessionsView({
                 </div>
               </div>
 
+              <div className="session-kpis" aria-label="Session summary metrics">
+                <div className="session-kpi">
+                  <span>Commands</span>
+                  <strong>{activeSession.commands.length}</strong>
+                </div>
+                <div className="session-kpi">
+                  <span>Decoded payloads</span>
+                  <strong>{activeSession.decoded_count}</strong>
+                </div>
+                <div className="session-kpi">
+                  <span>Rule detections</span>
+                  <strong>{activeSession.detection_count}</strong>
+                </div>
+                <div className="session-kpi">
+                  <span>Blocked egress</span>
+                  <strong>{activeSession.network_attempt_count}</strong>
+                </div>
+              </div>
+
               <div className="session-chain-banner">
                 <span className="session-chain-banner__label">Observed progression:</span>
                 <div className="progression-strip">

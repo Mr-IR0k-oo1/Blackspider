@@ -1,7 +1,10 @@
-# Honeypot build only needs the crate source; skip the large model assets.
+# Honeypot build only needs the crate source and decoy persona assets; skip large model assets.
 *
 !Cargo.toml
 !Cargo.lock
 !src/
 !data/
 !fixtures/
+!deploy/
+deploy/*
+!deploy/persona/

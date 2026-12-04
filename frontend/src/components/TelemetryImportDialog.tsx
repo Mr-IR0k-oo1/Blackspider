@@ -345,7 +345,7 @@ export function TelemetryImportDialog({
               }}
             >
               <RotateCcw size={15} />
-              <span>Restore sample snapshot</span>
+              <span>Watch live agent_output/</span>
             </button>
           </div>
         </div>

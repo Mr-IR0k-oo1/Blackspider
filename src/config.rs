@@ -241,8 +241,7 @@ impl Paths {
 mod tests {
     use super::*;
 
-    const DEFAULT_COMPOSE: &str = include_str!("../docker-compose.yml");
-    const RESEARCH_COMPOSE: &str = include_str!("../docker-compose.research.yml");
+    const RESEARCH_COMPOSE: &str = include_str!("../docker-compose.yml");
     const HONEYPOT_DOCKERFILE: &str = include_str!("../honeypot/Dockerfile");
     const AGENT_DOCKERFILE: &str = include_str!("../Dockerfile");
     const EGRESS_FIREWALL: &str = include_str!("../deploy/egress-firewall.sh");
@@ -300,29 +299,6 @@ mod tests {
         block.lines().any(|l| l.trim() == expected)
     }
 
-    fn normalize_ports_for_parity(compose: &str) -> String {
-        let mut out = Vec::new();
-        let mut skip_ports = false;
-        for line in compose.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            if line.trim_end() == "    ports:" {
-                skip_ports = true;
-                continue;
-            }
-            if skip_ports {
-                if line.starts_with("      - ") {
-                    continue;
-                }
-                skip_ports = false;
-            }
-            out.push(line);
-        }
-        out.join("\n")
-    }
-
     #[test]
     fn default_log_dir_does_not_reveal_the_honeypot() {
         let log_dir = Paths::from_env().honeypot_events.display().to_string();
@@ -335,17 +311,7 @@ mod tests {
     #[test]
     fn containers_use_the_default_log_dir() {
         assert!(HONEYPOT_DOCKERFILE.contains(&format!("mkdir -p {DEFAULT_LOG_DIR} ")));
-        for compose in [DEFAULT_COMPOSE, RESEARCH_COMPOSE] {
-            assert_eq!(compose.matches(&format!("honeypot_logs:{DEFAULT_LOG_DIR}")).count(), 2);
-        }
-    }
-
-    #[test]
-    fn default_compose_binds_ssh_to_loopback_only() {
-        let honeypot = service_block(DEFAULT_COMPOSE, "honeypot");
-        let ports = yaml_list(&honeypot, "ports");
-        assert_eq!(ports, vec!["127.0.0.1:2222:22"]);
-        assert!(!DEFAULT_COMPOSE.contains("0.0.0.0"));
+        assert_eq!(RESEARCH_COMPOSE.matches(&format!("honeypot_logs:{DEFAULT_LOG_DIR}")).count(), 2);
     }
 
     #[test]
@@ -356,20 +322,8 @@ mod tests {
     }
 
     #[test]
-    fn compose_profiles_stay_in_parity_except_ports() {
-        assert_eq!(
-            normalize_ports_for_parity(DEFAULT_COMPOSE),
-            normalize_ports_for_parity(RESEARCH_COMPOSE),
-            "default and research Compose profiles drifted outside ports"
-        );
-    }
-
-    #[test]
     fn compose_profiles_enforce_hardening_and_isolation() {
-        for (name, compose) in [
-            ("docker-compose.yml", DEFAULT_COMPOSE),
-            ("docker-compose.research.yml", RESEARCH_COMPOSE),
-        ] {
+        let (name, compose) = ("docker-compose.yml", RESEARCH_COMPOSE);
             assert!(!compose.contains("docker.sock"), "{name} must not reference docker.sock");
             assert!(!compose.contains("privileged: true"), "{name} must not run privileged");
 
@@ -446,7 +400,6 @@ mod tests {
                 agent_vols.contains(&format!("honeypot_logs:{DEFAULT_LOG_DIR}:ro")),
                 "{name} agent must mount honeypot_logs read-only"
             );
-        }
     }
 
     #[test]
@@ -598,20 +551,23 @@ mod tests {
     #[test]
     fn network_telemetry_oracle_isolation_invariants_hold() {
         assert!(!HONEYPOT_DOCKERFILE.contains("BLACKSPIDER_FIREWALL_LOG"));
-        for (name, compose) in [
-            ("docker-compose.yml", DEFAULT_COMPOSE),
-            ("docker-compose.research.yml", RESEARCH_COMPOSE),
-        ] {
-            let honeypot = service_block(compose, "honeypot");
-            assert!(!honeypot.contains("agent_output"), "{name} honeypot must not see agent_output");
-            assert!(!honeypot.contains("BLACKSPIDER_INTEGRITY_KEY"));
-            assert!(!honeypot.contains("BLACKSPIDER_FIREWALL_LOG"));
+        let (name, compose) = ("docker-compose.yml", RESEARCH_COMPOSE);
+        let honeypot = service_block(compose, "honeypot");
+        assert!(!honeypot.contains("agent_output"), "{name} honeypot must not see agent_output");
+        assert!(!honeypot.contains("BLACKSPIDER_INTEGRITY_KEY"));
+        assert!(!honeypot.contains("BLACKSPIDER_FIREWALL_LOG"));
 
-            let agent = service_block(compose, "comm-agent");
-            assert!(has_service_line(&agent, "network_mode: none"));
-            assert!(!agent.contains("ports:"), "{name} comm-agent must not publish any telemetry API port");
-        }
+        let agent = service_block(compose, "comm-agent");
+        assert!(has_service_line(&agent, "network_mode: none"));
+        assert!(!agent.contains("ports:"), "{name} comm-agent must not publish any telemetry API port");
         assert!(HONEYPOT_DOCKERFILE.contains("chmod 0640 /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json"));
         assert!(HONEYPOT_DOCKERFILE.contains("chmod 0711 /var/log/sysstat"));
+    }
+
+    #[test]
+    fn honeypot_dockerignore_includes_persona_assets() {
+        const HONEYPOT_DOCKERIGNORE: &str = include_str!("../honeypot/Dockerfile.dockerignore");
+        assert!(HONEYPOT_DOCKERIGNORE.contains("!deploy/"));
+        assert!(HONEYPOT_DOCKERIGNORE.contains("!deploy/persona/"));
     }
 }

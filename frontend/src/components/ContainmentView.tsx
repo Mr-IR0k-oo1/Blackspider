@@ -1,10 +1,19 @@
-import { ArrowRight, CheckCircle2, Lock, Server, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, CheckCircle2, HardDrive, Lock, Server, ShieldAlert, ShieldCheck } from "lucide-react";
 import { CONTAINMENT_CONTROLS } from "../data/sampleTelemetry";
+import type { StorageStatusSummary } from "../types/telemetry";
 
-export function ContainmentView() {
-  const [profile, setProfile] = useState<"local" | "research">("local");
+interface ContainmentViewProps {
+  storageStatus?: StorageStatusSummary;
+  sourceLabel?: string;
+}
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function ContainmentView({ storageStatus, sourceLabel }: ContainmentViewProps) {
   return (
     <section className="containment-layout" aria-label="Containment and hardening posture">
       <div className="view-header">
@@ -16,26 +25,7 @@ export function ContainmentView() {
           </p>
         </div>
 
-        <div className="segmented-tabs" role="tablist" aria-label="Compose deployment profile">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={profile === "local"}
-            className={`seg-tab ${profile === "local" ? "seg-tab--active" : ""}`}
-            onClick={() => setProfile("local")}
-          >
-            Local loopback
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={profile === "research"}
-            className={`seg-tab ${profile === "research" ? "seg-tab--active" : ""}`}
-            onClick={() => setProfile("research")}
-          >
-            Research VM
-          </button>
-        </div>
+        <span className="mono-badge">Research VM · docker-compose.yml</span>
       </div>
 
       <article className="panel pipeline-diagram">
@@ -43,13 +33,12 @@ export function ContainmentView() {
           <div>
             <h2>Isolation boundary map</h2>
             <p className="panel-explainer">
-              {profile === "local"
-                ? "Default docker-compose.yml binds SSH exclusively to 127.0.0.1:2222 for safe local testing."
-                : "docker-compose.research.yml binds a dedicated lab VM interface and requires DOCKER-USER / nftables egress blocking."}
+              <code>docker-compose.yml</code> binds SSH on the isolated Research VM interface and requires{" "}
+              <code>DOCKER-USER</code> / <code>nftables</code> default-deny egress blocking.
             </p>
           </div>
           <span className="mono-badge">
-            {profile === "local" ? "127.0.0.1:2222 -> :22" : "${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222"}
+            {"${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222 -> :22"}
           </span>
         </div>
 
@@ -109,6 +98,83 @@ export function ContainmentView() {
           </article>
         ))}
       </div>
+
+      {storageStatus && (
+        <article className="panel">
+          <div className="panel__head">
+            <div>
+              <h2>
+                <HardDrive size={16} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
+                Storage &amp; retention posture
+              </h2>
+              <p className="panel-explainer">
+                Bounded disk budget telemetry ({sourceLabel ?? "active dataset"}) · policy{" "}
+                <code>{storageStatus.limit_policy}</code>
+              </p>
+            </div>
+            <span
+              className={`severity severity--${
+                storageStatus.any_writes_halted
+                  ? "critical"
+                  : storageStatus.any_limit_reached
+                    ? "high"
+                    : "low"
+              }`}
+            >
+              {storageStatus.any_writes_halted
+                ? "writes halted"
+                : storageStatus.any_limit_reached
+                  ? "limit reached"
+                  : "healthy"}
+            </span>
+          </div>
+
+          <div className="controls-grid">
+            {storageStatus.agent_output && (
+              <div className="panel control-card">
+                <div className="control-card__head">
+                  <code>agent_output</code>
+                  <span className="muted-caption">{storageStatus.agent_output.usage_pct.toFixed(1)}% used</span>
+                </div>
+                <h3>Cleaned telemetry &amp; detections</h3>
+                <p className="control-card__val">
+                  <code>
+                    {formatBytes(storageStatus.agent_output.total_bytes)} /{" "}
+                    {formatBytes(storageStatus.agent_output.budget_bytes)}
+                  </code>
+                </p>
+                <div className="meter" style={{ marginTop: 8 }}>
+                  <span
+                    className="tactic-teal"
+                    style={{ width: `${Math.min(100, Math.max(2, storageStatus.agent_output.usage_pct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            {storageStatus.raw_logs && (
+              <div className="panel control-card">
+                <div className="control-card__head">
+                  <code>raw_logs</code>
+                  <span className="muted-caption">{storageStatus.raw_logs.usage_pct.toFixed(1)}% used</span>
+                </div>
+                <h3>Honeypot raw spool</h3>
+                <p className="control-card__val">
+                  <code>
+                    {formatBytes(storageStatus.raw_logs.total_bytes)} /{" "}
+                    {formatBytes(storageStatus.raw_logs.budget_bytes)}
+                  </code>
+                </p>
+                <div className="meter" style={{ marginTop: 8 }}>
+                  <span
+                    className="tactic-amber"
+                    style={{ width: `${Math.min(100, Math.max(2, storageStatus.raw_logs.usage_pct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+      )}
 
       <article className="panel notice-panel">
         <div className="notice-panel__row">

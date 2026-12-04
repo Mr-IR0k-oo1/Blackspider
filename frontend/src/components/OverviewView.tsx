@@ -106,11 +106,42 @@ export function OverviewView({
         <button type="button" className="containment-card" onClick={() => onNavigate("containment")}>
           <ShieldCheck size={20} aria-hidden="true" />
           <div>
-            <strong>Sensor isolation active</strong>
-            <span>Loopback bind · forwarding off · agent offline</span>
+            <strong>
+              {dataset.storageStatus?.any_writes_halted
+                ? "Storage writes halted"
+                : "Sensor isolation active"}
+            </strong>
+            <span>
+              Loopback bind · forwarding off ·{" "}
+              {dataset.source === "live-idle"
+                ? "awaiting agent_output/"
+                : dataset.source === "analyst-api"
+                  ? "analyst API live"
+                  : dataset.source === "local-api"
+                    ? "local stream"
+                    : "imported bundle"}
+            </span>
           </div>
           <ArrowUpRight size={16} aria-hidden="true" />
         </button>
+      </section>
+
+      <section className="pipeline-steps" aria-label="How BlackSpider works">
+        <div className="pipeline-step">
+          <span className="pipeline-step__num">01 · Capture</span>
+          <strong>Fake-shell &amp; strace -f</strong>
+          <span>Logs SSH logins, shell commands, and child syscalls inside an isolated container.</span>
+        </div>
+        <div className="pipeline-step">
+          <span className="pipeline-step__num">02 · Clean &amp; Correlate</span>
+          <strong>Payload decode &amp; rule engine</strong>
+          <span>Unwraps Base64/Hex commands and corroborates auth, process, and blocked egress.</span>
+        </div>
+        <div className="pipeline-step">
+          <span className="pipeline-step__num">03 · Classify &amp; Forecast</span>
+          <strong>MiniLM &amp; Markov transitions</strong>
+          <span>Maps each command to 12 ATT&amp;CK tactics and predicts the attacker&apos;s next move.</span>
+        </div>
       </section>
 
       <section className="signal-strip" aria-label="Telemetry summary">
@@ -243,18 +274,24 @@ export function OverviewView({
           {filteredEvents.length === 0 ? (
             <div className="empty-state">
               <Terminal size={20} aria-hidden="true" />
-              <p>No commands match the current filter.</p>
-              <button
-                type="button"
-                className="quiet-button"
-                onClick={() => {
-                  setRiskFilter("all");
-                  setTacticFilter(null);
-                  setInlineQuery("");
-                }}
-              >
-                Clear filters
-              </button>
+              <p>
+                {dataset.events.length === 0
+                  ? "Waiting for live SSH telemetry in agent_output/ (or connect to blackspider analyst via Source)."
+                  : "No commands match the current filter."}
+              </p>
+              {dataset.events.length > 0 && (
+                <button
+                  type="button"
+                  className="quiet-button"
+                  onClick={() => {
+                    setRiskFilter("all");
+                    setTacticFilter(null);
+                    setInlineQuery("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           ) : (
             <div className="event-list">
@@ -273,7 +310,9 @@ export function OverviewView({
                       <span className="encoding-tag">{event.encoding === "hex" ? "HEX" : "B64"}</span>
                     )}
                   </span>
-                  <span className="event-tactic">{event.predicted_tactic_name}</span>
+                  <span className="event-tactic">
+                    <code>{event.predicted_tactic_id}</code> · {event.predicted_tactic_name}
+                  </span>
                   <span className="event-conf">{Math.round(event.confidence * 100)}%</span>
                   <span className={`severity severity--${event.severity}`}>{event.severity}</span>
                   <ChevronRight size={15} className="event-chevron" aria-hidden="true" />

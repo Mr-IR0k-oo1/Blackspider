@@ -176,7 +176,7 @@ export interface SessionRecord {
 }
 
 export interface TelemetryDataset {
-  source: "sample" | "local-api" | "analyst-api" | "uploaded";
+  source: "live-idle" | "local-api" | "analyst-api" | "uploaded";
   sourceLabel: string;
   loadedAt: string;
   hostLabel: string;

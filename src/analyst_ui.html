@@ -6,17 +6,17 @@
 <title>BlackSpider // Local Analyst Interface</title>
 <style>
 :root {
-  --bg: #0c1016;
-  --panel: #131923;
-  --panel-alt: #182130;
-  --border: #273244;
-  --text: #e6edf5;
-  --muted: #8b9bb4;
-  --accent: #38bdf8;
-  --crit: #ef4444;
-  --high: #f97316;
-  --med: #eab308;
-  --low: #22c55e;
+  --bg: #000000;
+  --panel: #080808;
+  --panel-alt: #121212;
+  --border: #262626;
+  --text: #ffffff;
+  --muted: #9a9a9a;
+  --accent: #ffffff;
+  --crit: #ffffff;
+  --high: #e5e5e5;
+  --med: #b3b3b3;
+  --low: #737373;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
 }
@@ -39,7 +39,7 @@ header {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  background: #0f1520;
+  background: #080808;
   border-bottom: 1px solid var(--border);
 }
 .brand {
@@ -59,10 +59,10 @@ header {
   border: 1px solid var(--border);
   color: var(--muted);
 }
-.sev-critical { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.45); color: #fca5a5; }
-.sev-high { background: rgba(249,115,22,.16); border-color: rgba(249,115,22,.45); color: #fdba74; }
-.sev-medium { background: rgba(234,179,8,.16); border-color: rgba(234,179,8,.45); color: #fde047; }
-.sev-low { background: rgba(34,197,94,.16); border-color: rgba(34,197,94,.45); color: #86efac; }
+.sev-critical { background: #ffffff; border-color: #ffffff; color: #000000; font-weight: 700; }
+.sev-high { background: #141414; border-color: #ffffff; color: #ffffff; font-weight: 700; }
+.sev-medium { background: #0d0d0d; border-style: dashed; border-color: #737373; color: #d4d4d4; }
+.sev-low { background: transparent; border-color: #333333; color: #9a9a9a; }
 .out-denied { color: #fca5a5; border-color: rgba(239,68,68,.4); }
 .out-timed_out { color: #fdba74; border-color: rgba(249,115,22,.4); }
 .out-policy_allowed { color: #86efac; border-color: rgba(34,197,94,.4); }

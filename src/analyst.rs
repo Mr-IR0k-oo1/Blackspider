@@ -28,7 +28,8 @@ use crate::events::{
     CleanCommand, CommandLifecycleRecord, EVENT_SCHEMA_VERSION, TRACE_SCHEMA_VERSION,
     TraceEnvelope, TraceStatus, now_rfc3339,
 };
-use crate::mitre::PINNED_MITRE_VERSION;
+use crate::mitre::{PINNED_MITRE_VERSION, TechniqueSummary};
+use crate::transition::NextTactic;
 
 pub const ANALYST_API_SCHEMA_VERSION: u32 = 1;
 pub const DEFAULT_ANALYST_BIND: SocketAddr =
@@ -97,19 +98,30 @@ pub struct ProcessEvidenceRef {
     pub summary: String,
 }
 
-/// Optional non-authoritative ML context loaded from `intent_output_log.jsonl`.
+/// Optional non-authoritative ML context loaded from `intent_output_log.jsonl`
+/// and (when present) `intent_full_output.jsonl`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IntentHint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_id: Option<String>,
     #[serde(default)]
     pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_tactic: Option<String>,
     #[serde(default)]
     pub predicted_tactic_id: String,
     #[serde(default)]
     pub predicted_tactic_name: String,
     #[serde(default)]
     pub confidence: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub likely_next_tactics: Vec<NextTactic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub possible_techniques: Vec<TechniqueSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_progression: Vec<String>,
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub all_tactic_probabilities: IndexMap<String, f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -288,6 +300,8 @@ pub struct AnalystSnapshot {
     pub commands: Vec<CommandEntry>,
     pub network_attempts: Vec<NetworkAttempt>,
     pub detections: Vec<DetectionView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_status: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -469,6 +483,7 @@ pub struct TelemetryDataset {
     pub network_attempts: Vec<NetworkAttempt>,
     pub detections: Vec<DetectionRecord>,
     pub intent_hints: Vec<IntentHint>,
+    pub storage_status: Option<serde_json::Value>,
     pub skipped_malformed_lines: usize,
 }
 
@@ -500,13 +515,48 @@ impl TelemetryDataset {
         let net_s = read_optional_jsonl(output_dir.join("network_attempts.jsonl"))?;
         let det_s = read_optional_jsonl(output_dir.join("detections.jsonl"))?;
         let intent_s = read_optional_jsonl(output_dir.join("intent_output_log.jsonl"))?;
+        let intent_full_s = read_optional_jsonl(output_dir.join("intent_full_output.jsonl"))?;
+        let storage_s = read_optional_jsonl(output_dir.join("storage_status.json"))?;
 
         let mut ds = Self {
             label: format!("live:{}", output_dir.display()),
             ..Self::default()
         };
         ds.ingest_strs(&auth_s, &clean_s, &lc_s, &trace_s, &net_s, &det_s, &intent_s);
+        ds.merge_intent_full(&intent_full_s);
+        if !storage_s.trim().is_empty() {
+            ds.storage_status = serde_json::from_str(&storage_s).ok();
+        }
         Ok(ds)
+    }
+
+    fn merge_intent_full(&mut self, intent_full_s: &str) {
+        #[derive(Deserialize)]
+        struct FullRow {
+            #[serde(default)]
+            command_id: Option<String>,
+            #[serde(default)]
+            all_tactic_probabilities: IndexMap<String, f64>,
+        }
+        let rows: Vec<FullRow> = parse_jsonl_resilient(intent_full_s, &mut self.skipped_malformed_lines);
+        if rows.is_empty() {
+            return;
+        }
+        let mut by_cmd: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
+        for row in rows {
+            if let Some(cid) = row.command_id
+                && !row.all_tactic_probabilities.is_empty()
+            {
+                by_cmd.insert(cid, row.all_tactic_probabilities);
+            }
+        }
+        for hint in &mut self.intent_hints {
+            if let Some(cid) = hint.command_id.as_deref()
+                && let Some(probs) = by_cmd.get(cid)
+            {
+                hint.all_tactic_probabilities = probs.clone();
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -876,6 +926,7 @@ impl TelemetryDataset {
             commands,
             network_attempts: filtered_network,
             detections: filtered_detections,
+            storage_status: self.storage_status.clone(),
         }
     }
 

@@ -6,13 +6,14 @@ import {
   Download,
   Menu,
   Radar,
+  RefreshCw,
   Search,
   ShieldCheck,
   Terminal,
   Upload,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import blackspiderMark from "./blackspider-mark.svg";
 import { CommandPalette } from "./components/CommandPalette";
 import { ContainmentView } from "./components/ContainmentView";
@@ -22,7 +23,7 @@ import { EvidenceView } from "./components/EvidenceView";
 import { OverviewView } from "./components/OverviewView";
 import { SessionsView } from "./components/SessionsView";
 import { TelemetryImportDialog } from "./components/TelemetryImportDialog";
-import { createSampleDataset, formatUtcTime } from "./data/sampleTelemetry";
+import { createEmptyDataset, formatUtcTime, parseTelemetryBundle, type RawTelemetryBundle } from "./data/sampleTelemetry";
 import type { CommandTelemetry, NavSection, TelemetryDataset } from "./types/telemetry";
 import "./index.css";
 
@@ -35,7 +36,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Radar }> = 
 ];
 
 export function App() {
-  const [dataset, setDataset] = useState<TelemetryDataset>(() => createSampleDataset());
+  const [dataset, setDataset] = useState<TelemetryDataset>(() => createEmptyDataset());
   const [activeSection, setActiveSection] = useState<NavSection>("overview");
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [inspectedEvent, setInspectedEvent] = useState<CommandTelemetry | null>(null);
@@ -43,6 +44,45 @@ export function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [exported, setExported] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadLocalStream = useCallback(async (mode: "agent_output" | "fixture", silent = false) => {
+    if (!silent) setRefreshing(true);
+    try {
+      const endpoint = mode === "fixture" ? "/api/telemetry?source=fixture" : "/api/telemetry";
+      const res = await fetch(endpoint);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        available?: boolean;
+        files?: RawTelemetryBundle;
+      };
+      if (!data.available || !data.files) return;
+      const next = parseTelemetryBundle({
+        ...data.files,
+        source: "local-api",
+        sourceLabel: mode === "fixture" ? "Correlated fixture (fixtures/analyst_sample)" : "Local agent_output/ stream",
+      });
+      if (next.events.length > 0 || next.detections.length > 0 || next.authEvents.length > 0) {
+        setDataset(next);
+        setSelectedSessionId(prev => prev ?? next.sessions[0]?.session_id ?? null);
+      }
+    } catch {
+      // Silent fallback to built-in sample when serving static dist/
+    } finally {
+      if (!silent) setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLocalStream("agent_output", true);
+    if (dataset.source === "live-idle" || (dataset.source === "local-api" && !dataset.sourceLabel.includes("fixture"))) {
+      const id = window.setInterval(() => {
+        void loadLocalStream("agent_output", true);
+      }, 3000);
+      return () => window.clearInterval(id);
+    }
+    return undefined;
+  }, [dataset.source, dataset.sourceLabel, loadLocalStream]);
 
   const activeSessionCount = useMemo(
     () => dataset.sessions.filter(s => s.active).length || dataset.sessions.length,
@@ -155,9 +195,9 @@ export function App() {
 
         <div className="rail-footer">
           <div className="rail-source">
-            <span className={`status-dot ${dataset.source === "sample" ? "status-dot--amber" : ""}`} />
+            <span className={`status-dot ${dataset.source === "live-idle" ? "status-dot--amber" : ""}`} />
             <div>
-              <strong>{dataset.source === "sample" ? "Sample snapshot" : "Live JSONL loaded"}</strong>
+              <strong>{dataset.source === "live-idle" ? "Waiting for telemetry" : "Live JSONL loaded"}</strong>
               <small>{dataset.hostLabel} · {dataset.events.length} cmds</small>
             </div>
           </div>
@@ -212,6 +252,21 @@ export function App() {
               <span className="status-dot" />
               <span>{latestEventTime}</span>
             </span>
+
+            {dataset.source === "local-api" && (
+              <button
+                type="button"
+                className="quiet-button"
+                disabled={refreshing}
+                onClick={() =>
+                  void loadLocalStream(dataset.sourceLabel.includes("fixture") ? "fixture" : "agent_output")
+                }
+                aria-label="Refresh telemetry stream"
+              >
+                <RefreshCw size={15} aria-hidden="true" className={refreshing ? "animate-spin" : ""} />
+                <span>{refreshing ? "Syncing…" : "Refresh"}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -271,7 +326,9 @@ export function App() {
             />
           )}
 
-          {activeSection === "containment" && <ContainmentView />}
+          {activeSection === "containment" && (
+            <ContainmentView storageStatus={dataset.storageStatus} sourceLabel={dataset.sourceLabel} />
+          )}
         </main>
       </div>
 
@@ -301,10 +358,11 @@ export function App() {
           setInspectedEvent(null);
         }}
         onResetSample={() => {
-          const sample = createSampleDataset();
-          setDataset(sample);
-          setSelectedSessionId(sample.sessions[0]?.session_id ?? null);
+          const empty = createEmptyDataset();
+          setDataset(empty);
+          setSelectedSessionId(null);
           setInspectedEvent(null);
+          void loadLocalStream("agent_output", false);
         }}
       />
     </div>

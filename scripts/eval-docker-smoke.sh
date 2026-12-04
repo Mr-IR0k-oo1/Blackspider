@@ -98,19 +98,18 @@ if [[ -z "$SMOKE_PASS" ]]; then
     exit 1
 fi
 
-echo "[1/7] Validating default & research Compose configs..."
+echo "[1/7] Validating Research VM Compose config..."
 docker compose -f docker-compose.yml config --quiet
-docker compose -f docker-compose.research.yml config --quiet
 
-echo "[2/7] Preparing host output directory & starting local Compose stack..."
+echo "[2/7] Preparing host output directory & starting Research VM Compose stack..."
 mkdir -p agent_output
 if command -v sudo >/dev/null 2>&1; then
     sudo chown -R 10001 agent_output || true
 fi
 docker compose down -v >/dev/null 2>&1 || true
-DECOY_SSH_PASSWORD="$SMOKE_PASS" docker compose up --build -d
+BLACKSPIDER_RESEARCH_BIND_IP=127.0.0.1 DECOY_SSH_PASSWORD="$SMOKE_PASS" docker compose up --build -d
 
-echo "[3/7] Verifying localhost-only SSH bind (127.0.0.1:2222) and no wildcard listener..."
+echo "[3/7] Verifying smoke-test SSH bind (127.0.0.1:2222)..."
 sleep 2
 listeners="$(ss -tlnH | grep ':2222' || true)"
 if ! echo "$listeners" | grep -q '127\.0\.0\.1:2222'; then

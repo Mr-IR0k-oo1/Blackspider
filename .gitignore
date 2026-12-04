@@ -42,6 +42,7 @@ docker-compose.override.yml
 .phpunit.result.cache
 
 # ----------------- Temporary / scratch files -----------------
+.run/
 *.tmp
 *.temp
 *.*~

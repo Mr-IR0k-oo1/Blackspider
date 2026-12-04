@@ -1,6 +1,6 @@
 import { ArrowRight, Check, Copy, ExternalLink, ShieldAlert, Terminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { formatUtcStamp, tacticName, tacticTone } from "../data/sampleTelemetry";
+import { cleanMitreDescription, formatUtcStamp, tacticName, tacticTone } from "../data/sampleTelemetry";
 import type { CommandTelemetry } from "../types/telemetry";
 
 interface EventInspectorProps {
@@ -193,7 +193,7 @@ export function EventInspector({ event, onClose, onOpenSession }: EventInspector
                       <code>{tech.technique_id}</code>
                       <strong>{tech.name}</strong>
                     </div>
-                    {tech.description && <p>{tech.description}</p>}
+                    {tech.description && <p>{cleanMitreDescription(tech.description, 320)}</p>}
                   </article>
                 ))}
               </div>
