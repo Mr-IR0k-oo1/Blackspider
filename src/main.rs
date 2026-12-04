@@ -43,7 +43,7 @@ use blackspider::storage::{
     STORAGE_SCHEMA_VERSION, StorageReport, atomic_write, directory_file_bytes, enforce_retention,
 };
 use blackspider::tail::Tailer;
-use blackspider::train::{TrainConfig, train_intent_artifacts};
+use blackspider::train::{TrainConfig, default_fine_tune_epochs, train_intent_artifacts};
 use blackspider::transition::TransitionModel;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -863,6 +863,8 @@ fn cmd_train_intent() -> Result<()> {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("assets/data/enterprise-attack.json")),
+        fine_tune_bert: true,
+        epochs: default_fine_tune_epochs(),
     };
 
     let mut args = std::env::args().skip(2);
@@ -888,8 +890,13 @@ fn cmd_train_intent() -> Result<()> {
                 let val = args.next().context("--out-mitre requires <path>")?;
                 cfg.out_mitre = PathBuf::from(val);
             }
+            "--linear-only" => cfg.fine_tune_bert = false,
+            "--epochs" => {
+                let val = args.next().context("--epochs requires <n>")?;
+                cfg.epochs = val.parse().with_context(|| format!("invalid --epochs {val:?}"))?;
+            }
             other => bail!(
-                "unknown train-intent flag {other:?}; expected --corpus <path>, --model-dir <path>, --out-classifier <path>, --out-transitions <path>, or --out-mitre <path>"
+                "unknown train-intent flag {other:?}; expected --corpus, --model-dir, --out-classifier, --out-transitions, --out-mitre, --linear-only, or --epochs"
             ),
         }
     }
@@ -906,7 +913,7 @@ fn print_usage() {
          blackspider [run]             cleaner + intent listener (default)\n  \
          blackspider cleaner           honeypot events -> clean datasets & behavioral detections\n  \
          blackspider intent            clean commands -> intent JSONL\n  \
-         blackspider train-intent      train linear intent classifier & transition matrix in Rust\n  \
+         blackspider train-intent      fine-tune MiniLM BERT + train classifier & transitions in Rust\n  \
          blackspider verify-integrity  verify manifest hash chain / HMAC & output batches\n  \
          blackspider storage           inspect raw + agent storage usage and retention policy\n  \
          blackspider eval-detections   evaluate behavioral rule precision, recall, & calibration\n  \

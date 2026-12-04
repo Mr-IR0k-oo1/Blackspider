@@ -59,10 +59,7 @@ impl EmbeddingModel {
 
         let config: Config = read_json(&dir.join("config.json"))?;
 
-        let max_len = read_json::<SentenceBertConfig>(&dir.join("sentence_bert_config.json"))
-            .ok()
-            .and_then(|c| c.max_seq_length)
-            .unwrap_or(config.max_position_embeddings);
+        let max_len = Self::read_max_seq_len(dir, &config);
 
         let mut tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
             .map_err(|e| anyhow!("loading {}: {e}", dir.join("tokenizer.json").display()))?;
@@ -90,9 +87,16 @@ impl EmbeddingModel {
         Ok(Self { model, tokenizer, device, pooling, normalize })
     }
 
+    pub fn read_max_seq_len(dir: &Path, config: &Config) -> usize {
+        read_json::<SentenceBertConfig>(&dir.join("sentence_bert_config.json"))
+            .ok()
+            .and_then(|c| c.max_seq_length)
+            .unwrap_or(config.max_position_embeddings)
+    }
+
     /// Reads `modules.json` and the pooling config. Models saved without
     /// sentence-transformers metadata fall back to mean pooling, no normalize.
-    fn read_pipeline(dir: &Path) -> Result<(Pooling, bool)> {
+    pub fn read_pipeline(dir: &Path) -> Result<(Pooling, bool)> {
         let Ok(modules) = read_json::<Vec<Module>>(&dir.join("modules.json")) else {
             return Ok((Pooling::Mean, false));
         };
