@@ -3,10 +3,107 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 fn path_from_env(var: &str, default: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(default))
+}
+
+fn u64_from_lookup<F: Fn(&str) -> Option<String>>(get: &F, var: &str, default: u64) -> u64 {
+    match get(var) {
+        Some(v) if !v.trim().is_empty() => match v.trim().parse::<u64>() {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                eprintln!("[config] invalid {var}={v:?} ({e}); using default {default}");
+                default
+            }
+        },
+        _ => default,
+    }
+}
+
+fn usize_from_lookup<F: Fn(&str) -> Option<String>>(get: &F, var: &str, default: usize) -> usize {
+    match get(var) {
+        Some(v) if !v.trim().is_empty() => match v.trim().parse::<usize>() {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                eprintln!("[config] invalid {var}={v:?} ({e}); using default {default}");
+                default
+            }
+        },
+        _ => default,
+    }
+}
+
+pub const DEFAULT_MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+pub const DEFAULT_MAX_ROTATED_FILES: usize = 5;
+pub const DEFAULT_MAX_AGE_SECS: u64 = 7 * 24 * 60 * 60;
+pub const DEFAULT_RAW_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+pub const DEFAULT_OUTPUT_MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitPolicy {
+    /// Rotate oversized active files and prune oldest rotated archives to stay within budget.
+    RotateAndPrune,
+    /// Stop appending new records once total storage budget is full after pruning archives.
+    HaltWrites,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetentionConfig {
+    pub max_file_bytes: u64,
+    pub max_rotated_files: usize,
+    pub max_age_secs: u64,
+    pub raw_max_total_bytes: u64,
+    pub output_max_total_bytes: u64,
+    pub limit_policy: LimitPolicy,
+}
+
+impl Default for RetentionConfig {
+    fn default() -> Self {
+        Self {
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
+            max_rotated_files: DEFAULT_MAX_ROTATED_FILES,
+            max_age_secs: DEFAULT_MAX_AGE_SECS,
+            raw_max_total_bytes: DEFAULT_RAW_MAX_TOTAL_BYTES,
+            output_max_total_bytes: DEFAULT_OUTPUT_MAX_TOTAL_BYTES,
+            limit_policy: LimitPolicy::RotateAndPrune,
+        }
+    }
+}
+
+impl RetentionConfig {
+    pub fn from_env() -> Self {
+        Self::from_lookup(|k| std::env::var(k).ok())
+    }
+
+    pub fn from_lookup<F: Fn(&str) -> Option<String>>(get: F) -> Self {
+        let limit_policy = match get("BLACKSPIDER_LIMIT_POLICY").as_deref().map(str::trim) {
+            Some("halt_writes") => LimitPolicy::HaltWrites,
+            Some("rotate_and_prune") | Some("") | None => LimitPolicy::RotateAndPrune,
+            Some(other) => {
+                eprintln!("[config] unknown BLACKSPIDER_LIMIT_POLICY={other:?}; using rotate_and_prune");
+                LimitPolicy::RotateAndPrune
+            }
+        };
+        Self {
+            max_file_bytes: u64_from_lookup(&get, "BLACKSPIDER_MAX_FILE_BYTES", DEFAULT_MAX_FILE_BYTES).max(1024),
+            max_rotated_files: usize_from_lookup(&get, "BLACKSPIDER_MAX_ROTATED_FILES", DEFAULT_MAX_ROTATED_FILES),
+            max_age_secs: u64_from_lookup(&get, "BLACKSPIDER_MAX_AGE_SECS", DEFAULT_MAX_AGE_SECS),
+            raw_max_total_bytes: u64_from_lookup(&get, "BLACKSPIDER_RAW_MAX_TOTAL_BYTES", DEFAULT_RAW_MAX_TOTAL_BYTES)
+                .max(4096),
+            output_max_total_bytes: u64_from_lookup(
+                &get,
+                "BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES",
+                DEFAULT_OUTPUT_MAX_TOTAL_BYTES,
+            )
+            .max(4096),
+            limit_policy,
+        }
+    }
 }
 
 /// Where the honeypot writes its raw logs. Looks like an ordinary system folder,
@@ -79,6 +176,25 @@ impl Paths {
 
     pub fn intent_full(&self) -> PathBuf {
         self.output_dir.join("intent_full_output.jsonl")
+    }
+
+    pub fn integrity_manifest(&self) -> PathBuf {
+        self.output_dir.join("integrity_manifest.jsonl")
+    }
+
+    pub fn integrity_state(&self) -> PathBuf {
+        self.state_dir().join("integrity.json")
+    }
+
+    pub fn storage_status(&self) -> PathBuf {
+        self.output_dir.join("storage_status.json")
+    }
+
+    pub fn raw_storage_status(&self) -> PathBuf {
+        self.honeypot_events
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new(DEFAULT_LOG_DIR))
+            .join(".storage_status.json")
     }
 }
 
@@ -268,6 +384,14 @@ mod tests {
             }
 
             let agent = service_block(compose, "comm-agent");
+            assert!(
+                !honeypot.contains("BLACKSPIDER_INTEGRITY_KEY"),
+                "{name} honeypot must not hold the integrity HMAC key"
+            );
+            assert!(
+                agent.contains("BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES"),
+                "{name} agent missing retention budget env"
+            );
             assert!(has_service_line(&agent, "network_mode: none"), "{name} agent must stay network-isolated");
             assert_eq!(yaml_list(&agent, "cap_drop"), vec!["ALL"], "{name} agent cap_drop");
             assert!(yaml_list(&agent, "cap_add").is_empty(), "{name} agent must add no capabilities");
@@ -336,5 +460,49 @@ mod tests {
         ] {
             assert!(EGRESS_FIREWALL.contains(expected), "deploy/egress-firewall.sh missing `{expected}`");
         }
+    }
+
+    #[test]
+    fn retention_config_uses_safe_defaults_overrides_and_fallbacks() {
+        let defaults = RetentionConfig::from_lookup(|_| None);
+        assert_eq!(defaults, RetentionConfig::default());
+        assert_eq!(defaults.max_file_bytes, DEFAULT_MAX_FILE_BYTES);
+        assert_eq!(defaults.max_rotated_files, DEFAULT_MAX_ROTATED_FILES);
+        assert_eq!(defaults.max_age_secs, DEFAULT_MAX_AGE_SECS);
+        assert_eq!(defaults.raw_max_total_bytes, DEFAULT_RAW_MAX_TOTAL_BYTES);
+        assert_eq!(defaults.output_max_total_bytes, DEFAULT_OUTPUT_MAX_TOTAL_BYTES);
+        assert_eq!(defaults.limit_policy, LimitPolicy::RotateAndPrune);
+
+        let overridden = RetentionConfig::from_lookup(|k| match k {
+            "BLACKSPIDER_MAX_FILE_BYTES" => Some("8192".into()),
+            "BLACKSPIDER_MAX_ROTATED_FILES" => Some("12".into()),
+            "BLACKSPIDER_MAX_AGE_SECS" => Some("86400".into()),
+            "BLACKSPIDER_RAW_MAX_TOTAL_BYTES" => Some("65536".into()),
+            "BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES" => Some("131072".into()),
+            "BLACKSPIDER_LIMIT_POLICY" => Some("halt_writes".into()),
+            _ => None,
+        });
+        assert_eq!(overridden.max_file_bytes, 8192);
+        assert_eq!(overridden.max_rotated_files, 12);
+        assert_eq!(overridden.max_age_secs, 86400);
+        assert_eq!(overridden.raw_max_total_bytes, 65536);
+        assert_eq!(overridden.output_max_total_bytes, 131072);
+        assert_eq!(overridden.limit_policy, LimitPolicy::HaltWrites);
+
+        let fallback = RetentionConfig::from_lookup(|k| match k {
+            "BLACKSPIDER_MAX_FILE_BYTES" => Some("not-a-number".into()),
+            "BLACKSPIDER_MAX_ROTATED_FILES" => Some("-3".into()),
+            "BLACKSPIDER_MAX_AGE_SECS" => Some("".into()),
+            "BLACKSPIDER_RAW_MAX_TOTAL_BYTES" => Some("128".into()),
+            "BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES" => Some("bad".into()),
+            "BLACKSPIDER_LIMIT_POLICY" => Some("drop_everything".into()),
+            _ => None,
+        });
+        assert_eq!(fallback.max_file_bytes, DEFAULT_MAX_FILE_BYTES);
+        assert_eq!(fallback.max_rotated_files, DEFAULT_MAX_ROTATED_FILES);
+        assert_eq!(fallback.max_age_secs, DEFAULT_MAX_AGE_SECS);
+        assert_eq!(fallback.raw_max_total_bytes, 4096); // clamped floor
+        assert_eq!(fallback.output_max_total_bytes, DEFAULT_OUTPUT_MAX_TOTAL_BYTES);
+        assert_eq!(fallback.limit_policy, LimitPolicy::RotateAndPrune);
     }
 }

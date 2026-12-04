@@ -1,15 +1,20 @@
 //! BlackSpider agent.
 //!
 //! ```text
-//! blackspider [run]     cleaner + intent listener (default)
-//! blackspider cleaner   honeypot events → clean datasets
-//! blackspider intent    clean commands → intent JSONL
+//! blackspider [run]             cleaner + intent listener (default)
+//! blackspider cleaner           honeypot events -> clean datasets
+//! blackspider intent            clean commands -> intent JSONL
+//! blackspider verify-integrity  verify manifest hash chain / HMAC & output batches
+//! blackspider storage           inspect raw + agent storage usage and retention policy
 //! ```
 
+use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, sleep};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use blackspider::auth::{AuthCorrelator, AuthEvent, AuthResult, parse_auth_event_line};
@@ -17,34 +22,251 @@ use blackspider::classifier::IntentClassifier;
 use blackspider::cleaner::{
     CommandCorrelator, clean_event, extract_network_attempt_for_command, parse_trace_envelope,
 };
-use blackspider::config::Paths;
+use blackspider::config::{LimitPolicy, Paths, RetentionConfig};
 use blackspider::embedding::EmbeddingModel;
-use blackspider::events::{CleanCommand, Event, EventKind};
+use blackspider::events::{CleanCommand, Event, EventKind, now_rfc3339};
 use blackspider::intent::IntentService;
+use blackspider::integrity::{
+    IntegrityLedger, ManifestKind, load_integrity_key_from_env, verify_manifest,
+};
 use blackspider::mitre::MitreData;
 use blackspider::shell::open_append_no_symlink;
+use blackspider::storage::{
+    STORAGE_SCHEMA_VERSION, StorageReport, atomic_write, directory_file_bytes, enforce_retention,
+};
 use blackspider::tail::Tailer;
 use blackspider::transition::TransitionModel;
 use indexmap::IndexMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const CLEANER_POLL: Duration = Duration::from_millis(500);
 const INTENT_POLL: Duration = Duration::from_secs(1);
+const IDLE_MAINTENANCE_INTERVAL: Duration = Duration::from_secs(5);
+const HIGH_WATER_PCT: f64 = 80.0;
 
-fn append(path: &Path, data: &[u8]) -> Result<()> {
-    open_append_no_symlink(path)
-        .and_then(|mut f| f.write_all(data))
-        .with_context(|| format!("appending to {}", path.display()))
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CombinedStorageStatus {
+    schema_version: u32,
+    ts: String,
+    limit_policy: LimitPolicy,
+    any_limit_reached: bool,
+    any_writes_halted: bool,
+    agent_output: StorageReport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    raw_honeypot: Option<StorageReport>,
 }
 
-/// Appends one line per item; does nothing for an empty batch.
-fn append_lines<I: IntoIterator<Item = String>>(path: &Path, lines: I) -> Result<()> {
+fn stream_name(path: &Path) -> &str {
+    path.file_name().and_then(|n| n.to_str()).unwrap_or("unknown")
+}
+
+fn append_sealed(
+    path: &Path,
+    data: &[u8],
+    line_count: usize,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+) -> Result<()> {
+    if data.is_empty() {
+        return Ok(());
+    }
+    let name = stream_name(path);
+    let mut guard = ledger.lock().map_err(|_| anyhow::anyhow!("integrity ledger poisoned"))?;
+    let mut f = open_append_no_symlink(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    let byte_start = f.metadata()?.len();
+    f.write_all(data)
+        .with_context(|| format!("appending to {}", path.display()))?;
+    let _ = f.sync_data();
+    guard.record_batch(name, name, byte_start, data, line_count)?;
+    Ok(())
+}
+
+/// Appends one line per item and seals the batch in the integrity manifest; does nothing if empty.
+fn append_lines_sealed<I: IntoIterator<Item = String>>(
+    path: &Path,
+    lines: I,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+) -> Result<()> {
     let mut buf = String::new();
+    let mut count = 0usize;
     for line in lines {
         buf.push_str(&line);
         buf.push('\n');
+        count += 1;
     }
-    if buf.is_empty() { Ok(()) } else { append(path, buf.as_bytes()) }
+    if count == 0 {
+        Ok(())
+    } else {
+        append_sealed(path, buf.as_bytes(), count, ledger)
+    }
+}
+
+fn open_ledger(paths: &Paths) -> Result<Arc<Mutex<IntegrityLedger>>> {
+    let key = load_integrity_key_from_env();
+    let ledger = IntegrityLedger::open(paths.integrity_manifest(), paths.integrity_state(), key)?;
+    Ok(Arc::new(Mutex::new(ledger)))
+}
+
+fn output_active_paths(paths: &Paths) -> [PathBuf; 8] {
+    [
+        paths.clean_commands(),
+        paths.clean_events(),
+        paths.command_telemetry(),
+        paths.network_attempts(),
+        paths.auth_events(),
+        paths.clean_syscalls(),
+        paths.intent_summary(),
+        paths.intent_full(),
+    ]
+}
+
+fn maintain_output_storage(
+    paths: &Paths,
+    policy: &RetentionConfig,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+    warned_high: &mut bool,
+    raw_halted_notified: &mut bool,
+) -> Result<StorageReport> {
+    let active_owned = output_active_paths(paths);
+    let active_refs: Vec<&Path> = active_owned.iter().map(PathBuf::as_path).collect();
+
+    let outcome = {
+        let mut guard = ledger.lock().map_err(|_| anyhow::anyhow!("integrity ledger poisoned"))?;
+        // Rotate integrity_manifest.jsonl itself once it grows past max(max_file_bytes, 64 KiB)
+        // so long-running deployments cannot leak disk via the manifest alone.
+        let manifest_path = paths.integrity_manifest();
+        let manifest_cap = policy.max_file_bytes.max(64 * 1024);
+        if let Ok(meta) = fs::symlink_metadata(&manifest_path)
+            && !meta.file_type().is_symlink()
+            && meta.is_file()
+            && meta.len() >= manifest_cap
+            && let Some(rot) = blackspider::storage::rotate_file(&manifest_path, None, None, None)?
+            && let Some(rot_name) = rot.file_name().and_then(|n| n.to_str())
+        {
+            println!("[cleaner] rotated integrity_manifest.jsonl -> {rot_name}");
+        }
+        let mut manifest_archives = blackspider::storage::list_rotated_files(&manifest_path)?;
+        while manifest_archives.len() > policy.max_rotated_files {
+            let oldest = manifest_archives.remove(0);
+            if fs::remove_file(&oldest.path).is_ok() {
+                println!("[cleaner] pruned integrity_manifest archive {}", oldest.name);
+            }
+        }
+
+        let outcome = enforce_retention(
+            &paths.output_dir,
+            &active_refs,
+            policy,
+            policy.output_max_total_bytes,
+            None,
+            None,
+            None,
+        )
+        .with_context(|| format!("enforcing retention in {}", paths.output_dir.display()))?;
+
+        // Record rotations before prunes so verification resolves prior active batches to rotated names.
+        for (stream, rotated_name) in &outcome.rotated {
+            guard.record_lifecycle_event(
+                ManifestKind::Rotation,
+                stream,
+                rotated_name,
+                &format!("rotated {stream} -> {rotated_name}"),
+            )?;
+            println!("[cleaner] rotated output {stream} -> {rotated_name}");
+        }
+        for (stream, pruned_name) in &outcome.pruned {
+            guard.record_lifecycle_event(
+                ManifestKind::Prune,
+                stream,
+                pruned_name,
+                &format!("pruned {stream} archive {pruned_name}"),
+            )?;
+            println!("[cleaner] pruned output {stream} archive {pruned_name}");
+        }
+        outcome
+    };
+
+    if outcome.report.usage_pct >= HIGH_WATER_PCT && !*warned_high {
+        eprintln!(
+            "[cleaner] warning: agent_output at {:.1}% ({} / {} bytes)",
+            outcome.report.usage_pct, outcome.report.total_bytes, outcome.report.budget_bytes
+        );
+        *warned_high = true;
+    } else if outcome.report.usage_pct < HIGH_WATER_PCT {
+        *warned_high = false;
+    }
+
+    let raw_report: Option<StorageReport> = fs::read_to_string(paths.raw_storage_status())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
+    let raw_halted = raw_report.as_ref().is_some_and(|r| r.writes_halted);
+    if raw_halted && !*raw_halted_notified {
+        eprintln!("[cleaner] warning: honeypot raw storage reports writes_halted=true");
+        *raw_halted_notified = true;
+    } else if !raw_halted {
+        *raw_halted_notified = false;
+    }
+
+    let combined = CombinedStorageStatus {
+        schema_version: STORAGE_SCHEMA_VERSION,
+        ts: now_rfc3339(),
+        limit_policy: policy.limit_policy,
+        any_limit_reached: outcome.report.limit_reached
+            || raw_report.as_ref().is_some_and(|r| r.limit_reached),
+        any_writes_halted: outcome.report.writes_halted || raw_halted,
+        agent_output: outcome.report.clone(),
+        raw_honeypot: raw_report,
+    };
+    let json = serde_json::to_vec_pretty(&combined)?;
+    atomic_write(&paths.storage_status(), &json)
+        .with_context(|| format!("writing {}", paths.storage_status().display()))?;
+
+    Ok(outcome.report)
+}
+
+fn record_raw_truncations(
+    events: &mut Tailer,
+    syscalls: &mut Tailer,
+    auth: &mut Tailer,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+) -> Result<()> {
+    for (stream, tail) in [
+        ("raw:events.jsonl", events),
+        ("raw:syscalls.jsonl", syscalls),
+        ("raw:auth.jsonl", auth),
+    ] {
+        if let Some((prev_off, new_len)) = tail.take_truncation_event() {
+            let file_name = stream.trim_start_matches("raw:");
+            eprintln!(
+                "[cleaner] WARNING: raw file {} truncated in place ({prev_off} -> {new_len} bytes)",
+                tail.path().display()
+            );
+            let mut guard = ledger.lock().map_err(|_| anyhow::anyhow!("integrity ledger poisoned"))?;
+            guard.record_lifecycle_event(
+                ManifestKind::TruncationDetected,
+                stream,
+                file_name,
+                &format!("truncated from {prev_off} to {new_len} bytes"),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn record_raw_batch(
+    stream: &str,
+    file_name: &str,
+    byte_start: u64,
+    lines: &[String],
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+) -> Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let joined = lines.join("\n");
+    let mut guard = ledger.lock().map_err(|_| anyhow::anyhow!("integrity ledger poisoned"))?;
+    guard.record_batch(stream, file_name, byte_start, joined.as_bytes(), lines.len())?;
+    Ok(())
 }
 
 fn tailer(paths: &Paths, file: &Path, state_name: &str) -> Result<Tailer> {
@@ -95,6 +317,7 @@ fn has_unmatched_auth(raw_auth: &[AuthEvent], correlator: &AuthCorrelator) -> bo
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn clean_once(
     paths: &Paths,
     events: &mut Tailer,
@@ -102,10 +325,26 @@ fn clean_once(
     auth: &mut Tailer,
     auth_corr: &mut AuthCorrelator,
     cmd_corr: &mut CommandCorrelator,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+    policy: &RetentionConfig,
+    warned_high: &mut bool,
+    raw_halted_notified: &mut bool,
     wait_for_session: bool,
-) -> Result<()> {
+) -> Result<bool> {
+    // Always evaluate storage cap first so HaltWrites stops before consuming raw queues.
+    let pre_report = maintain_output_storage(paths, policy, ledger, warned_high, raw_halted_notified)?;
+    if pre_report.writes_halted {
+        return Ok(true);
+    }
+
+    let events_start = events.offset();
+    let syscalls_start = syscalls.offset();
+    let auth_start = auth.offset();
+
     let mut raw_events = events.read_new_lines()?;
     let raw_auth_lines = auth.read_new_lines()?;
+    record_raw_truncations(events, syscalls, auth, ledger)?;
+
     let mut malformed_auth = 0usize;
     let mut raw_auth: Vec<AuthEvent> = Vec::new();
     for line in &raw_auth_lines {
@@ -129,6 +368,7 @@ fn clean_once(
         for _ in 0..5 {
             sleep(Duration::from_millis(20));
             let extra = events.read_new_lines()?;
+            record_raw_truncations(events, syscalls, auth, ledger)?;
             if extra.is_empty() {
                 continue;
             }
@@ -140,10 +380,17 @@ fn clean_once(
         }
     }
 
+    record_raw_batch("raw:events.jsonl", "events.jsonl", events_start, &raw_events, ledger)?;
+    record_raw_batch("raw:auth.jsonl", "auth.jsonl", auth_start, &raw_auth_lines, ledger)?;
+
     let clean: Vec<CleanCommand> = raw_events.iter().filter_map(|l| clean_event(l)).collect();
-    append_lines(&paths.clean_commands(), clean.iter().map(|c| c.cmd.clone()))?;
-    append_lines(&paths.clean_events(), clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()))?;
-    append_lines(&paths.command_telemetry(), lifecycle_out)?;
+    append_lines_sealed(&paths.clean_commands(), clean.iter().map(|c| c.cmd.clone()), ledger)?;
+    append_lines_sealed(
+        &paths.clean_events(),
+        clean.iter().map(|c| serde_json::to_string(c).unwrap_or_default()),
+        ledger,
+    )?;
+    append_lines_sealed(&paths.command_telemetry(), lifecycle_out, ledger)?;
 
     let mut out_auth: Vec<String> = Vec::with_capacity(raw_auth.len());
     for a in raw_auth.drain(..) {
@@ -160,11 +407,14 @@ fn clean_once(
             out_auth.push(line);
         }
     }
-    append_lines(&paths.auth_events(), out_auth)?;
+    append_lines_sealed(&paths.auth_events(), out_auth, ledger)?;
     events.commit()?;
     auth.commit()?;
 
     let raw_traces = syscalls.read_new_lines()?;
+    record_raw_truncations(events, syscalls, auth, ledger)?;
+    record_raw_batch("raw:syscalls.jsonl", "syscalls.jsonl", syscalls_start, &raw_traces, ledger)?;
+
     let mut clean_traces = Vec::new();
     let mut attempts = Vec::new();
     let mut malformed_traces = 0usize;
@@ -193,34 +443,79 @@ fn clean_once(
     if malformed_traces > 0 {
         eprintln!("[cleaner] skipped {malformed_traces} malformed trace envelope line(s)");
     }
-    append_lines(&paths.network_attempts(), attempts)?;
-    append_lines(&paths.clean_syscalls(), clean_traces)?;
+    append_lines_sealed(&paths.network_attempts(), attempts, ledger)?;
+    append_lines_sealed(&paths.clean_syscalls(), clean_traces, ledger)?;
     syscalls.commit()?;
-    Ok(())
+
+    let post_report = maintain_output_storage(paths, policy, ledger, warned_high, raw_halted_notified)?;
+    Ok(post_report.writes_halted)
 }
 
-fn run_cleaner(paths: &Paths) -> Result<()> {
-    std::fs::create_dir_all(&paths.output_dir)
+fn run_cleaner_with(
+    paths: &Paths,
+    ledger: Arc<Mutex<IntegrityLedger>>,
+    halted_flag: Arc<AtomicBool>,
+) -> Result<()> {
+    fs::create_dir_all(&paths.output_dir)
         .with_context(|| format!("creating {}", paths.output_dir.display()))?;
+    let policy = RetentionConfig::from_env();
     let mut events = tailer(paths, &paths.honeypot_events, "events.offset")?;
     let mut syscalls = tailer(paths, &paths.honeypot_syscalls, "syscalls.offset")?;
     let mut auth = tailer(paths, &paths.honeypot_auth, "auth.offset")?;
     let mut auth_corr = AuthCorrelator::default();
     let mut cmd_corr = CommandCorrelator::default();
+    let mut warned_high = false;
+    let mut raw_halted_notified = false;
+    let mut last_maintenance = Instant::now();
+
+    let report = maintain_output_storage(
+        paths,
+        &policy,
+        &ledger,
+        &mut warned_high,
+        &mut raw_halted_notified,
+    )?;
+    halted_flag.store(report.writes_halted, Ordering::Relaxed);
+    let mut was_halted = report.writes_halted;
 
     println!("[+] Command Cleaner Running");
     loop {
-        clean_once(
-            paths,
-            &mut events,
-            &mut syscalls,
-            &mut auth,
-            &mut auth_corr,
-            &mut cmd_corr,
-            true,
-        )?;
+        if last_maintenance.elapsed() >= IDLE_MAINTENANCE_INTERVAL
+            || events.path().exists()
+            || syscalls.path().exists()
+            || auth.path().exists()
+        {
+            let halted = clean_once(
+                paths,
+                &mut events,
+                &mut syscalls,
+                &mut auth,
+                &mut auth_corr,
+                &mut cmd_corr,
+                &ledger,
+                &policy,
+                &mut warned_high,
+                &mut raw_halted_notified,
+                true,
+            )?;
+            halted_flag.store(halted, Ordering::Relaxed);
+            if halted && !was_halted {
+                eprintln!("[cleaner] output storage limit reached under halt_writes; pausing writes");
+            } else if !halted && was_halted {
+                eprintln!("[cleaner] output storage below limit; resuming writes");
+            }
+            was_halted = halted;
+            last_maintenance = Instant::now();
+        }
         sleep(CLEANER_POLL);
     }
+}
+
+fn run_cleaner(paths: &Paths) -> Result<()> {
+    fs::create_dir_all(&paths.output_dir)
+        .with_context(|| format!("creating {}", paths.output_dir.display()))?;
+    let ledger = open_ledger(paths)?;
+    run_cleaner_with(paths, ledger, Arc::new(AtomicBool::new(false)))
 }
 
 #[derive(Serialize)]
@@ -248,7 +543,11 @@ struct FullEntry<'a> {
     all_tactic_probabilities: &'a IndexMap<String, f64>,
 }
 
-fn run_intent(paths: &Paths) -> Result<()> {
+fn run_intent_with(
+    paths: &Paths,
+    ledger: Arc<Mutex<IntegrityLedger>>,
+    halted_flag: Arc<AtomicBool>,
+) -> Result<()> {
     println!("Loading MITRE dataset...");
     let mitre = MitreData::load(&paths.mitre_bundle)?;
     println!("Total Tactics: {}", mitre.tactics.len());
@@ -260,8 +559,10 @@ fn run_intent(paths: &Paths) -> Result<()> {
     let mut service = IntentService::new(mitre, embedder, classifier, transitions);
 
     let input = paths.clean_events();
-    std::fs::create_dir_all(&paths.output_dir)?;
-    append(&input, b"")?;
+    fs::create_dir_all(&paths.output_dir)?;
+    if !input.exists() {
+        let _ = open_append_no_symlink(&input)?;
+    }
 
     println!("\nIntent AI File Listener Started");
     println!("Watching: {}", input.display());
@@ -269,16 +570,34 @@ fn run_intent(paths: &Paths) -> Result<()> {
 
     let mut tail = tailer(paths, &input, "clean_events.offset")?;
     loop {
+        if halted_flag.load(Ordering::Relaxed) {
+            sleep(INTENT_POLL);
+            continue;
+        }
         for line in tail.read_new_lines()? {
+            if halted_flag.load(Ordering::Relaxed) {
+                break;
+            }
             let Ok(cmd) = serde_json::from_str::<CleanCommand>(&line) else { continue };
-            analyze(&mut service, paths, &cmd)?;
+            analyze(&mut service, paths, &cmd, &ledger)?;
         }
         tail.commit()?;
         sleep(INTENT_POLL);
     }
 }
 
-fn analyze(service: &mut IntentService<EmbeddingModel>, paths: &Paths, cmd: &CleanCommand) -> Result<()> {
+fn run_intent(paths: &Paths) -> Result<()> {
+    fs::create_dir_all(&paths.output_dir)?;
+    let ledger = open_ledger(paths)?;
+    run_intent_with(paths, ledger, Arc::new(AtomicBool::new(false)))
+}
+
+fn analyze(
+    service: &mut IntentService<EmbeddingModel>,
+    paths: &Paths,
+    cmd: &CleanCommand,
+    ledger: &Arc<Mutex<IntegrityLedger>>,
+) -> Result<()> {
     // Naive UTC ISO-8601 with microseconds, e.g. 2026-11-28T10:15:02.418233.
     let timestamp = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6f").to_string();
     let src_ip = cmd.src_ip.as_deref();
@@ -286,19 +605,25 @@ fn analyze(service: &mut IntentService<EmbeddingModel>, paths: &Paths, cmd: &Cle
     let result = match service.analyze_command(&cmd.session, &cmd.cmd) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("[{timestamp}] {} → analysis failed: {e:#}", cmd.cmd);
+            eprintln!("[{timestamp}] {} -> analysis failed: {e:#}", cmd.cmd);
             return Ok(());
         }
     };
 
     println!(
-        "[{timestamp}] {} {} → {} (conf={})",
+        "[{timestamp}] {} {} -> {} (conf={})",
         cmd.session, cmd.cmd, result.predicted_tactic_id, result.confidence
     );
 
     let command_id = cmd.command_id.as_deref();
-    let summary = SummaryEntry { timestamp: &timestamp, command_ts: &cmd.ts, command_id, src_ip, result: &result };
-    append_lines(&paths.intent_summary(), [serde_json::to_string(&summary)?])?;
+    let summary = SummaryEntry {
+        timestamp: &timestamp,
+        command_ts: &cmd.ts,
+        command_id,
+        src_ip,
+        result: &result,
+    };
+    append_lines_sealed(&paths.intent_summary(), [serde_json::to_string(&summary)?], ledger)?;
     let full = FullEntry {
         timestamp: &timestamp,
         command_ts: &cmd.ts,
@@ -310,15 +635,36 @@ fn analyze(service: &mut IntentService<EmbeddingModel>, paths: &Paths, cmd: &Cle
         confidence: result.confidence,
         all_tactic_probabilities: &result.all_tactic_probabilities,
     };
-    append_lines(&paths.intent_full(), [serde_json::to_string(&full)?])
+    append_lines_sealed(&paths.intent_full(), [serde_json::to_string(&full)?], ledger)
 }
 
 /// Runs both workers. If either stops, the process exits non-zero so the
 /// container's restart policy brings the whole agent back.
 fn run_all() -> Result<()> {
+    let base_paths = Paths::from_env();
+    fs::create_dir_all(&base_paths.output_dir)
+        .with_context(|| format!("creating {}", base_paths.output_dir.display()))?;
+    let ledger = open_ledger(&base_paths)?;
+    let halted_flag = Arc::new(AtomicBool::new(false));
+
+    let cleaner_ledger = Arc::clone(&ledger);
+    let cleaner_halted = Arc::clone(&halted_flag);
+    let intent_ledger = Arc::clone(&ledger);
+    let intent_halted = Arc::clone(&halted_flag);
+
     let mut workers = vec![
-        ("cleaner", thread::Builder::new().name("cleaner".into()).spawn(|| run_cleaner(&Paths::from_env()))?),
-        ("intent", thread::Builder::new().name("intent".into()).spawn(|| run_intent(&Paths::from_env()))?),
+        (
+            "cleaner",
+            thread::Builder::new()
+                .name("cleaner".into())
+                .spawn(move || run_cleaner_with(&Paths::from_env(), cleaner_ledger, cleaner_halted))?,
+        ),
+        (
+            "intent",
+            thread::Builder::new()
+                .name("intent".into())
+                .spawn(move || run_intent_with(&Paths::from_env(), intent_ledger, intent_halted))?,
+        ),
     ];
 
     loop {
@@ -334,13 +680,55 @@ fn run_all() -> Result<()> {
     }
 }
 
+fn cmd_verify_integrity(paths: &Paths) -> Result<()> {
+    let key = load_integrity_key_from_env();
+    let hmac_mode = if key.is_some() { "hmac+chain" } else { "chain-only" };
+    let report = verify_manifest(&paths.output_dir, &paths.integrity_manifest(), key.as_deref())?;
+    let out = serde_json::json!({
+        "status": "ok",
+        "mode": hmac_mode,
+        "manifest": paths.integrity_manifest().display().to_string(),
+        "report": report,
+    });
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    Ok(())
+}
+
+fn cmd_storage(paths: &Paths) -> Result<()> {
+    let policy = RetentionConfig::from_env();
+    if let Ok(existing) = fs::read_to_string(paths.storage_status()) {
+        println!("{existing}");
+        return Ok(());
+    }
+    let raw_report: Option<StorageReport> = fs::read_to_string(paths.raw_storage_status())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok());
+    let output_bytes = directory_file_bytes(&paths.output_dir);
+    let out = serde_json::json!({
+        "schema_version": STORAGE_SCHEMA_VERSION,
+        "ts": now_rfc3339(),
+        "limit_policy": policy.limit_policy,
+        "output_dir": paths.output_dir.display().to_string(),
+        "output_total_bytes": output_bytes,
+        "output_budget_bytes": policy.output_max_total_bytes,
+        "raw_honeypot": raw_report,
+    });
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let cmd = std::env::args().nth(1);
+    let paths = Paths::from_env();
     match cmd.as_deref() {
         None | Some("run") => run_all(),
-        Some("cleaner") => run_cleaner(&Paths::from_env()),
-        Some("intent") => run_intent(&Paths::from_env()),
-        Some(other) => bail!("unknown command {other:?}; expected run, cleaner or intent"),
+        Some("cleaner") => run_cleaner(&paths),
+        Some("intent") => run_intent(&paths),
+        Some("verify-integrity") => cmd_verify_integrity(&paths),
+        Some("storage") => cmd_storage(&paths),
+        Some(other) => bail!(
+            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, or storage"
+        ),
     }
 }
 
@@ -352,26 +740,28 @@ mod tests {
     use blackspider::events::{
         CommandLifecycleRecord, EVENT_SCHEMA_VERSION, TRACE_SCHEMA_VERSION, TraceEnvelope, TraceStatus,
     };
-    use std::fs;
+
+    fn test_paths(dir: &Path) -> Paths {
+        let logs = dir.join("logs");
+        let out = dir.join("out");
+        fs::create_dir_all(&logs).unwrap();
+        fs::create_dir_all(&out).unwrap();
+        Paths {
+            honeypot_events: logs.join("events.jsonl"),
+            honeypot_syscalls: logs.join("syscalls.jsonl"),
+            honeypot_auth: logs.join("auth.jsonl"),
+            output_dir: out,
+            embedding_model_dir: dir.into(),
+            classifier: dir.into(),
+            transition_matrix: dir.into(),
+            mitre_bundle: dir.into(),
+        }
+    }
 
     #[test]
     fn cleaner_correlates_auth_command_lifecycle_and_traces_non_fatally() {
         let dir = tempfile::tempdir().unwrap();
-        let logs = dir.path().join("logs");
-        let out = dir.path().join("out");
-        fs::create_dir_all(&logs).unwrap();
-        fs::create_dir_all(&out).unwrap();
-
-        let paths = Paths {
-            honeypot_events: logs.join("events.jsonl"),
-            honeypot_syscalls: logs.join("syscalls.jsonl"),
-            honeypot_auth: logs.join("auth.jsonl"),
-            output_dir: out.clone(),
-            embedding_model_dir: dir.path().into(),
-            classifier: dir.path().into(),
-            transition_matrix: dir.path().into(),
-            mitre_bundle: dir.path().into(),
-        };
+        let paths = test_paths(dir.path());
 
         let fail_auth = parse_sshd_syslog_with_ts(
             "sshd[10]: Failed password for invalid user admin from 198.51.100.7 port 33221 ssh2",
@@ -431,8 +821,26 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let ledger = open_ledger(&paths).unwrap();
+        let policy = RetentionConfig::default();
+        let mut warned = false;
+        let mut raw_warned = false;
 
-        clean_once(&paths, &mut events, &mut syscalls, &mut auth, &mut auth_corr, &mut cmd_corr, false).unwrap();
+        let halted = clean_once(
+            &paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            &mut auth_corr,
+            &mut cmd_corr,
+            &ledger,
+            &policy,
+            &mut warned,
+            &mut raw_warned,
+            false,
+        )
+        .unwrap();
+        assert!(!halted);
 
         let auth_out: Vec<AuthEvent> = fs::read_to_string(paths.auth_events())
             .unwrap()
@@ -482,5 +890,189 @@ mod tests {
         assert_eq!(net_val["command_id"], "sess-99-c0001");
         assert_eq!(net_val["dst_ip"], "1.1.1.1");
         let _ = std::mem::size_of::<NetworkAttempt>();
+
+        // Verify chained manifest and storage_status.json.
+        let report = verify_manifest(&paths.output_dir, &paths.integrity_manifest(), None).unwrap();
+        assert!(report.entries_checked >= 6);
+        assert!(report.batches_verified >= 5);
+        assert!(paths.storage_status().exists());
+    }
+
+    #[test]
+    fn cleaner_rotates_verifies_hmac_and_detects_tampering_and_truncation() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = test_paths(dir.path());
+        let hmac_key = b"unit-test-hmac-secret-key".to_vec();
+
+        let policy = RetentionConfig {
+            max_file_bytes: 280,
+            max_rotated_files: 2,
+            max_age_secs: 3600,
+            raw_max_total_bytes: 65536,
+            output_max_total_bytes: 65536,
+            limit_policy: LimitPolicy::RotateAndPrune,
+        };
+
+        let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
+        let mut syscalls = tailer(&paths, &paths.honeypot_syscalls, "syscalls.offset").unwrap();
+        let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
+        let mut auth_corr = AuthCorrelator::default();
+        let mut cmd_corr = CommandCorrelator::default();
+        let mut warned = false;
+        let mut raw_warned = false;
+
+        let mut ledger = Arc::new(Mutex::new(
+            IntegrityLedger::open(paths.integrity_manifest(), paths.integrity_state(), Some(hmac_key.clone()))
+                .unwrap(),
+        ));
+
+        // 1. Emit several batches triggering output rotation and pruning.
+        let mut ev_file = fs::OpenOptions::new().create(true).append(true).open(&paths.honeypot_events).unwrap();
+        for i in 0..10 {
+            let cmd_line = serde_json::json!({
+                "schema_version": 1,
+                "ts": format!("2026-12-04T02:00:{i:02}.000000Z"),
+                "session": "sess-rot",
+                "src_ip": "10.0.0.5",
+                "src_port": 4444,
+                "event": "command",
+                "command_id": format!("sess-rot-c{i:04}"),
+                "cmd": "aWQ7IGVjaG8gdGVzdA==",
+                "cwd": "/home/deploy"
+            });
+            writeln!(ev_file, "{cmd_line}").unwrap();
+            ev_file.flush().unwrap();
+
+            clean_once(
+                &paths,
+                &mut events,
+                &mut syscalls,
+                &mut auth,
+                &mut auth_corr,
+                &mut cmd_corr,
+                &ledger,
+                &policy,
+                &mut warned,
+                &mut raw_warned,
+                false,
+            )
+            .unwrap();
+        }
+        drop(ev_file);
+
+        let v1 = verify_manifest(&paths.output_dir, &paths.integrity_manifest(), Some(&hmac_key)).unwrap();
+        assert!(v1.batches_verified > 0);
+        assert!(v1.skipped_missing_or_pruned > 0);
+
+        // 2. Simulate restart with partial write + raw file in-place truncation.
+        fs::write(&paths.honeypot_events, "{\"partial\":").unwrap();
+        drop(events);
+        drop(ledger);
+
+        let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
+        ledger = Arc::new(Mutex::new(
+            IntegrityLedger::open(paths.integrity_manifest(), paths.integrity_state(), Some(hmac_key.clone()))
+                .unwrap(),
+        ));
+        clean_once(
+            &paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            &mut auth_corr,
+            &mut cmd_corr,
+            &ledger,
+            &policy,
+            &mut warned,
+            &mut raw_warned,
+            false,
+        )
+        .unwrap();
+
+        let manifest_text = fs::read_to_string(paths.integrity_manifest()).unwrap();
+        assert!(manifest_text.contains("\"truncation_detected\""));
+        verify_manifest(&paths.output_dir, &paths.integrity_manifest(), Some(&hmac_key)).unwrap();
+
+        // 3. Alter a byte in an active output file and confirm verify_manifest catches tampering.
+        let mut clean_bytes = fs::read(paths.clean_commands()).unwrap();
+        clean_bytes[0] ^= 0xff;
+        fs::write(paths.clean_commands(), clean_bytes).unwrap();
+        let err = verify_manifest(&paths.output_dir, &paths.integrity_manifest(), Some(&hmac_key))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("tampering detected") || err.contains("truncated"), "unexpected err: {err}");
+    }
+
+    #[test]
+    fn halt_writes_policy_pauses_cleaning_without_losing_queued_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = test_paths(dir.path());
+
+        // Pre-fill output_dir past budget so halt_writes triggers immediately.
+        fs::write(paths.output_dir.join("seed.dat"), vec![b'z'; 5000]).unwrap();
+        fs::write(
+            &paths.honeypot_events,
+            concat!(
+                r#"{"schema_version":1,"ts":"2026-12-04T02:10:00.000000Z","session":"s-h","src_ip":"10.0.0.1","src_port":2222,"event":"command","command_id":"s-h-c0001","cmd":"dW5hbWU=","cwd":"/home/deploy"}"#,
+                "\n"
+            ),
+        )
+        .unwrap();
+
+        let policy = RetentionConfig {
+            max_file_bytes: 1024,
+            max_rotated_files: 2,
+            max_age_secs: 3600,
+            raw_max_total_bytes: 4096,
+            output_max_total_bytes: 4096,
+            limit_policy: LimitPolicy::HaltWrites,
+        };
+
+        let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
+        let mut syscalls = tailer(&paths, &paths.honeypot_syscalls, "syscalls.offset").unwrap();
+        let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
+        let mut auth_corr = AuthCorrelator::default();
+        let mut cmd_corr = CommandCorrelator::default();
+        let ledger = open_ledger(&paths).unwrap();
+        let mut warned = false;
+        let mut raw_warned = false;
+
+        let halted = clean_once(
+            &paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            &mut auth_corr,
+            &mut cmd_corr,
+            &ledger,
+            &policy,
+            &mut warned,
+            &mut raw_warned,
+            false,
+        )
+        .unwrap();
+        assert!(halted);
+        assert_eq!(events.offset(), 0, "tailer must not advance past un-emitted events");
+        assert!(!paths.clean_events().exists());
+
+        // Free space and resume: queued event must be emitted cleanly.
+        fs::remove_file(paths.output_dir.join("seed.dat")).unwrap();
+        let halted_after = clean_once(
+            &paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            &mut auth_corr,
+            &mut cmd_corr,
+            &ledger,
+            &policy,
+            &mut warned,
+            &mut raw_warned,
+            false,
+        )
+        .unwrap();
+        assert!(!halted_after);
+        assert!(events.offset() > 0);
+        assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "uname");
     }
 }

@@ -250,7 +250,7 @@ fn same_file_identity(a: &fs::Metadata, b: &fs::Metadata) -> bool {
 
 /// Ensures `path` is not an attacker-planted symlink before appending.
 pub fn open_append_no_symlink(path: &Path) -> io::Result<File> {
-    for _ in 0..3 {
+    for attempt in 0..5 {
         match fs::symlink_metadata(path) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.is_file() {
@@ -259,20 +259,36 @@ pub fn open_append_no_symlink(path: &Path) -> io::Result<File> {
                         format!("refusing to write to symlink or non-regular file {}", path.display()),
                     ));
                 }
-                let file = OpenOptions::new().append(true).open(path)?;
-                let opened = file.metadata()?;
-                if !same_file_identity(&meta, &opened) {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("file changed during open: {}", path.display()),
-                    ));
+                match OpenOptions::new().append(true).open(path) {
+                    Ok(file) => {
+                        let opened = file.metadata()?;
+                        if !same_file_identity(&meta, &opened) {
+                            return Err(io::Error::new(
+                                io::ErrorKind::InvalidInput,
+                                format!("file changed during open: {}", path.display()),
+                            ));
+                        }
+                        return Ok(file);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound && attempt < 4 => {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
                 }
-                return Ok(file);
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 match OpenOptions::new().create_new(true).append(true).open(path) {
                     Ok(f) => return Ok(f),
-                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::AlreadyExists | io::ErrorKind::PermissionDenied
+                        ) && attempt < 4 =>
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        continue;
+                    }
                     Err(e) => return Err(e),
                 }
             }

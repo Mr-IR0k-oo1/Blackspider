@@ -70,10 +70,10 @@ RUN rm -f /etc/ssh/ssh_host_* && \
 # The path must match DEFAULT_LOG_DIR in src/config.rs.
 RUN groupadd --gid 10001 telemetry && \
     mkdir -p /var/log/sysstat && \
-    touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl && \
-    chown root:telemetry /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl && \
+    touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && \
+    chown root:telemetry /var/log/sysstat /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && \
     chmod 0662 /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl && \
-    chmod 0640 /var/log/sysstat/auth.jsonl && \
+    chmod 0640 /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && \
     chmod 0711 /var/log/sysstat
 
 # The decoy's login. There is no default: every build must choose a password.
@@ -100,4 +100,4 @@ EXPOSE 22
 # /run/sshd is created at startup so /run can be mounted as an empty tmpfs under
 # read_only: true. /home/deploy skeleton files are seeded on empty tmpfs.
 # flock: decoys that start together and share the key volume must not race.
-CMD ["/bin/sh", "-c", "mkdir -p /run/sshd && chmod 0755 /run/sshd && ([ -e /home/deploy/.bashrc ] || (cp -an /etc/skel/. /home/deploy/ && chown -R deploy:deploy /home/deploy)) && touch /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl && chown root:telemetry /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl && chmod 0662 /var/log/sysstat/syscalls.jsonl && chmod 0640 /var/log/sysstat/auth.jsonl && rm -f /dev/log && /usr/local/bin/auth-logger /var/log/sysstat/auth.jsonl & i=0; while [ ! -S /dev/log ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; [ -S /dev/log ] || exit 1; flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D"]
+CMD ["/bin/sh", "-c", "mkdir -p /run/sshd && chmod 0755 /run/sshd && ([ -e /home/deploy/.bashrc ] || (cp -an /etc/skel/. /home/deploy/ && chown -R deploy:deploy /home/deploy)) && touch /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && chown root:telemetry /var/log/sysstat /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && chmod 0711 /var/log/sysstat && chmod 0662 /var/log/sysstat/events.jsonl /var/log/sysstat/syscalls.jsonl && chmod 0640 /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json && rm -f /dev/log && /usr/local/bin/auth-logger /var/log/sysstat/auth.jsonl & i=0; while [ ! -S /dev/log ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; [ -S /dev/log ] || exit 1; flock /var/lib/ssh-hostkeys /bin/sh -c 'for t in ed25519 ecdsa rsa; do k=/var/lib/ssh-hostkeys/ssh_host_${t}_key; [ -f \"$k\" ] || ssh-keygen -q -t \"$t\" -N \"\" -f \"$k\" || exit 1; done' && exec /usr/sbin/sshd -D"]

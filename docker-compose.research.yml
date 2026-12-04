@@ -74,6 +74,12 @@ services:
         hard: 2048
     security_opt:
       - no-new-privileges:true
+    environment:
+      BLACKSPIDER_MAX_FILE_BYTES: ${BLACKSPIDER_MAX_FILE_BYTES:-16777216}
+      BLACKSPIDER_MAX_ROTATED_FILES: ${BLACKSPIDER_MAX_ROTATED_FILES:-5}
+      BLACKSPIDER_MAX_AGE_SECS: ${BLACKSPIDER_MAX_AGE_SECS:-604800}
+      BLACKSPIDER_RAW_MAX_TOTAL_BYTES: ${BLACKSPIDER_RAW_MAX_TOTAL_BYTES:-134217728}
+      BLACKSPIDER_LIMIT_POLICY: ${BLACKSPIDER_LIMIT_POLICY:-rotate_and_prune}
     restart: unless-stopped
     logging:
       driver: "json-file"
@@ -107,6 +113,13 @@ services:
         hard: 2048
     security_opt:
       - no-new-privileges:true
+    environment:
+      BLACKSPIDER_MAX_FILE_BYTES: ${BLACKSPIDER_MAX_FILE_BYTES:-16777216}
+      BLACKSPIDER_MAX_ROTATED_FILES: ${BLACKSPIDER_MAX_ROTATED_FILES:-5}
+      BLACKSPIDER_MAX_AGE_SECS: ${BLACKSPIDER_MAX_AGE_SECS:-604800}
+      BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES: ${BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES:-268435456}
+      BLACKSPIDER_LIMIT_POLICY: ${BLACKSPIDER_LIMIT_POLICY:-rotate_and_prune}
+      BLACKSPIDER_INTEGRITY_KEY: ${BLACKSPIDER_INTEGRITY_KEY:-}
     restart: unless-stopped
     logging:
       driver: "json-file"

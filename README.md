@@ -16,6 +16,8 @@ BlackSpider is an SSH honeypot with a telemetry pipeline, written in Rust. It re
 | `auth_events.jsonl` | Versioned (`schema_version: 1`) failed/successful SSH logins, disconnects, and session-end records correlated with `fake-shell` session IDs |
 | `intent_output_log.jsonl` | Per command: session, source IP, predicted tactic, confidence, likely next tactics, matching ATT&CK techniques, session progression |
 | `intent_full_output.jsonl` | Per command: the probability of every tactic |
+| `integrity_manifest.jsonl` | Hash-chained (and optional HMAC-SHA256) audit log of raw/output batches, rotations, prunes, and detected truncations |
+| `storage_status.json` | Atomic combined disk-usage report for raw honeypot logs and `agent_output/` against configured budgets |
 
 Every SSH login gets its own session id, so the predictions follow each attacker's progression separately.
 
@@ -39,8 +41,8 @@ One Cargo crate builds three binaries:
 | Binary | Runs in | Does |
 |---|---|---|
 | `fake-shell` | honeypot | Attacker's login shell, installed as `/usr/local/bin/bash`. Generates a durable `command_id` and logs `command` to `events.jsonl` **before** execution, runs `/bin/bash -c` under `strace -f` in a private `0700` temp dir, writes bounded `TraceEnvelope` chunks to `syscalls.jsonl`, and emits `command_end` with exit status, duration, and trace status. |
-| `auth-logger` | honeypot | Root-owned `/dev/log` syslog receiver (`0660 root:root`). Parses `sshd` auth/disconnect events into `auth.jsonl` (`0640 root:telemetry`, unreadable/unwritable by `deploy`) and mirrors lines to stderr for `docker logs`. |
-| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` turns raw shell, auth, and syscall logs into clean correlated datasets; `intent` runs the ML pipeline over the clean commands. |
+| `auth-logger` | honeypot | Root-owned `/dev/log` syslog receiver (`0660 root:root`). Parses `sshd` auth/disconnect events into `auth.jsonl` (`0640 root:telemetry`), enforces raw size/age rotation & pruning (`0640` on rotated archives), writes `.storage_status.json`, and mirrors lines to stderr for `docker logs`. |
+| `blackspider` | comm-agent | `run` (default) runs both workers. `cleaner` correlates shell/auth/syscall logs, enforces output retention, and seals batches in `integrity_manifest.jsonl`; `intent` runs the ML pipeline; `verify-integrity` and `storage` inspect chain integrity and disk usage. |
 
 Embeddings run in-process with [candle](https://github.com/huggingface/candle) and [tokenizers](https://github.com/huggingface/tokenizers). These ML crates sit behind the default `agent` feature, so the honeypot image builds `fake-shell` without them.
 
@@ -169,8 +171,57 @@ Every path has a default that matches the container layout, and each one can be 
 | `BLACKSPIDER_CLASSIFIER` | agent | `trained_models/classifier.json` |
 | `BLACKSPIDER_TRANSITION_MATRIX` | agent | `data/transition_matrix.json` |
 | `BLACKSPIDER_MITRE_BUNDLE` | agent | `data/enterprise-attack.json` |
+| `BLACKSPIDER_MAX_FILE_BYTES` | both (`auth-logger`, `comm-agent`) | `16777216` (16 MiB) |
+| `BLACKSPIDER_MAX_ROTATED_FILES` | both | `5` rotated archives per stream |
+| `BLACKSPIDER_MAX_AGE_SECS` | both | `604800` (7 days) |
+| `BLACKSPIDER_RAW_MAX_TOTAL_BYTES` | `auth-logger` | `134217728` (128 MiB) |
+| `BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES` | `comm-agent` | `268435456` (256 MiB) |
+| `BLACKSPIDER_LIMIT_POLICY` | both | `rotate_and_prune` (`rotate_and_prune` or `halt_writes`) |
+| `BLACKSPIDER_INTEGRITY_KEY` | `comm-agent` only (never set in `honeypot`) | unset (hash chain only; set for HMAC-SHA256) |
+| `BLACKSPIDER_INTEGRITY_KEY_FILE` | `comm-agent` only (never set in `honeypot`) | unset (alternative path to secret key file, e.g. `/run/secrets/...`) |
 
 Relative paths are resolved against the working directory (`/agent` in the image).
+
+## Telemetry storage, integrity, recovery & privacy
+
+### Rotation, retention & disk-budget behavior
+
+- **Raw logs (`/var/log/sysstat`, managed by root `auth-logger`)**: Every 2 seconds, `auth-logger` checks `events.jsonl`, `syscalls.jsonl`, and `auth.jsonl`. Files exceeding `BLACKSPIDER_MAX_FILE_BYTES` (default 16 MiB) are atomically rotated (`<stem>.<ts_ms>-<seq>.<ext>`) with `0640 root:telemetry` permissions on the archive — removing world write access (`o+w`) from historical raw logs while preserving active file permissions (`0662` on `events.jsonl`/`syscalls.jsonl`, `0640` on `auth.jsonl`).
+- **Agent outputs (`agent_output/`, managed by `comm-agent`)**: All 8 output streams (`clean_commands.log`, `clean_events.jsonl`, `command_telemetry.jsonl`, `clean_syscalls.jsonl`, `auth_events.jsonl`, `network_attempts.jsonl`, `intent_output_log.jsonl`, `intent_full_output.jsonl`) obey the same per-file, generation (`BLACKSPIDER_MAX_ROTATED_FILES`), age (`BLACKSPIDER_MAX_AGE_SECS`), and directory budget (`BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES`) limits under ledger lock coordination.
+- **Limit policies (`BLACKSPIDER_LIMIT_POLICY`)**:
+  - `rotate_and_prune` (default): Rotates oversized files and deletes oldest rotated archives (recording `prune` entries in `integrity_manifest.jsonl`) to keep total usage within `BLACKSPIDER_RAW_MAX_TOTAL_BYTES` / `BLACKSPIDER_OUTPUT_MAX_TOTAL_BYTES`.
+  - `halt_writes`: Prunes eligible rotated archives first; if total directory size still reaches budget, pauses new `auth.jsonl` appends and stops `comm-agent` from consuming queued raw batches (without advancing tailer offsets so queued data is not dropped) until space is freed.
+- **Disk-usage visibility**: Both components emit warnings at `>= 80%` budget usage and transition warnings when halting/resuming. Live machine-readable status is written atomically to `agent_output/storage_status.json` (and `/var/log/sysstat/.storage_status.json`, `0640 root:telemetry` — never readable by `deploy`):
+
+```bash
+docker compose exec comm-agent /usr/local/bin/blackspider storage
+```
+
+### Tamper-evident integrity manifests
+
+Every append batch to `agent_output/*` (along with raw batch digests `"raw:events.jsonl"`, `"raw:syscalls.jsonl"`, `"raw:auth.jsonl"`, `rotation`, `prune`, and `truncation_detected` lifecycle events) is sealed into `agent_output/integrity_manifest.jsonl`:
+
+- Each `ManifestEntry` (`schema_version: 1`) computes a batch SHA-256 digest and links `chain_hash = SHA256("v1|seq|ts|kind|stream|file|byte_start|byte_end|line_count|batch_sha256|prev_chain_hash")`.
+- When `BLACKSPIDER_INTEGRITY_KEY` or `BLACKSPIDER_INTEGRITY_KEY_FILE` is set on `comm-agent` (never exposed to `honeypot`), each entry also includes `hmac_sha256 = HMAC-SHA256(key, chain_hash)`.
+- Verify the complete chain, optional HMAC tags, and retained active + rotated output file slices at any time:
+
+```bash
+docker compose exec comm-agent /usr/local/bin/blackspider verify-integrity
+```
+
+### Atomic writes & crash/restart recovery
+
+- **Atomic metadata**: `.state/*.offset`, `.state/integrity.json`, `storage_status.json`, and `.storage_status.json` are written to unique `O_CREAT | O_EXCL` temp siblings (refusing symlinks), flushed with `sync_all()`, atomically renamed, and parent-directory synced.
+- **Partial writes & flood protection**: `Tailer` buffers incomplete trailing lines without `\n` across polls up to `2 MiB` (advancing past malformed newline-less floods beyond 2 MiB) and bounds per-poll reads to `4 MiB` (`MAX_TAIL_BATCH_BYTES`) to prevent agent OOM.
+- **Rotation & restart continuity**: `Tailer` stores `(dev, ino)` plus a 4 KiB header SHA-256 digest in `.state/*.offset`. After rotation or container restart, it drains any remaining lines from the matched rotated archive first before resetting to offset `0` on the new active file.
+- **In-place truncation detection**: If a file shrinks below its saved offset (`new_len < offset`), `Tailer` rewinds to `0` and surfaces a truncation event, which `cleaner` logs prominently and seals as `truncation_detected` in `integrity_manifest.jsonl`.
+- **Integrity ledger recovery & state migration**: `IntegrityLedger::open` reconciles `.state/integrity.json` against trailing valid entries in `integrity_manifest.jsonl` so a crash between manifest append and state commit never forks or breaks `seq` / `chain_hash`. Legacy bare-integer `.state/*.offset` files are automatically migrated to JSON state on first load.
+
+### Data retention & privacy implications
+
+- **Collected fields**: Telemetry stores source IP/port, attempted usernames, SSH auth result/method/reason, commands, decoded payloads, `cwd`, exit codes, syscall traces, and inferred MITRE ATT&CK classifications. **Plaintext SSH passwords are never logged.**
+- **Retention bounds**: Under default settings, raw honeypot volumes stay bounded at `128 MiB` (`auth`, `events`, `syscalls`) and `agent_output/` at `256 MiB`, expiring rotated archives after `7 days` (`604800s`).
+- **Privacy & audit tradeoff**: When archives are expired/pruned, `integrity_manifest.jsonl` retains **only** SHA-256 digests, byte ranges, filenames, and `prune` records (zero attacker commands, IPs, or usernames) so chain-of-custody verification still passes across legitimate deletions without retaining expired PII. Operators subject to strict privacy/GDPR deletion policies should account for metadata still retained in active logs (`max_file_bytes`) and off-host archives, and export/encrypt `agent_output/` alongside `BLACKSPIDER_INTEGRITY_KEY_FILE` if long-term forensic retention beyond 7 days is required.
 
 ## Building and testing without Docker
 
@@ -224,11 +275,11 @@ The values are illustrative; real ones depend on your trained models.
 - **Each command runs once,** under `strace`, with its own trace file, so concurrent sessions don't mix traces. Traces over 4 MiB per command are truncated with a marker line.
 - **`ssh host <cmd>` is captured too:** the shell handles sshd's `-c <cmd>` form.
 - **Raw shell/syscall logs are write-only (`0662`); auth logs are root-only (`0640`).** `deploy` cannot read, list, or delete any log in `/var/log/sysstat`, and cannot write or truncate `auth.jsonl`. Only the agent's group (GID 10001) can read them.
-- **Symlink-safe file handling**: `fake-shell` creates per-command traces inside a private `0700` temp directory (`O_CREAT | O_EXCL` + `(dev, ino)` verification) and refuses symlinks when appending to `events.jsonl` and `syscalls.jsonl`.
+- **Symlink-safe file handling & atomic state**: `fake-shell` creates per-command traces inside a private `0700` temp directory (`O_CREAT | O_EXCL` + `(dev, ino)` verification) and refuses symlinks when appending to `events.jsonl` and `syscalls.jsonl`; `comm-agent` and `auth-logger` use `O_CREAT | O_EXCL` + `sync_all` + `rename` for state, status, and rotation staging.
 - **Host keys are generated per deployment** on first start, stored in the `honeypot_hostkeys` volume, and survive rebuilds. To run several decoys as one server, mount the same volume at `/var/lib/ssh-hostkeys` in each. It can be `:ro` once the keys exist.
 - **`DECOY_SSH_PASSWORD` is a build secret.** Docker doesn't rebuild when it changes, so run `docker compose build --no-cache honeypot` after changing it.
-- **The agent has no network** (`network_mode: none`); it only reads and writes files.
-- **Restarts don't duplicate data.** The agent saves its read position for each log in `agent_output/.state/`.
+- **The agent has no network** (`network_mode: none`); it only reads and writes files, and `honeypot_logs` is mounted `:ro` so the agent is never writable from the honeypot.
+- **Restarts don't duplicate data or lose rotated batches.** The agent atomically saves `(dev, ino)` + header-hash state for each log in `agent_output/.state/`, automatically migrates legacy integer offset files, and drains rotated archives before switching to fresh active logs.
 - **Piped commands are kept whole** (`cat /etc/passwd | head`).
 - **Encoded payloads are decoded only when they are the whole command.** `dW5hbWU=` becomes `uname`; `echo dW5hbWU=` is kept as typed.
 - **Partial log lines wait** for the next poll, and truncated logs are re-read from the start.
@@ -337,8 +388,8 @@ Preserve `agent_output/`, `honeypot_logs`, and `journalctl -k` logs for forensic
 **Does NOT protect against:**
 - **Docker without host firewall rules**: Compose `enable_ip_masquerade: "false"` and `dns: 192.0.2.53` alone do **not** block un-NATted traffic to the host bridge (`172.30.99.1`), host services, or routed LAN/metadata networks. You MUST apply [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) (or equivalent host `nftables`/`iptables`) on a Linux host/VM.
 - **Host kernel exploits / container escapes**: `honeypot` runs arbitrary attacker code on the shared host kernel with `SYS_PTRACE` permitted. Always run research deployments inside a dedicated, isolated VM.
-- **Raw log tampering/poisoning (`0662`) and `fake-shell` binary inspection (`0755`)**: `deploy` can still read `/usr/local/bin/bash` (`strings`) to discover `/var/log/sysstat/*` and append, spoof, or truncate `events.jsonl` and `syscalls.log`.
-- **`comm-agent` memory/disk exhaustion via log flooding**: `honeypot_logs` and `agent_output/` grow without rotation, and `Tailer` loads unread appended chunks into memory (`mem_limit: 1g` can OOM under log floods). Firewall `LOG` is rate-limited (`30/min`, burst `60`) to protect host logs while `DROP` stays unconditional.
+- **Raw log tampering/poisoning on the *active* `0662` files and `fake-shell` binary inspection (`0755`)**: `deploy` can still read `/usr/local/bin/bash` (`strings`) to discover `/var/log/sysstat/{events,syscalls}.jsonl` and append, spoof, or truncate the active file between rotation/poll windows. However, in-place truncations are detected by `cleaner` (`truncation_detected`), historical rotated raw archives drop to `0640 root:telemetry`, and `auth.jsonl`/`.storage_status.json` stay `0640 root:telemetry`.
+- **Bounded retention & local-root threat limit**: Rotation/age/budget caps (`128 MiB` raw / `256 MiB` output by default) prevent unbounded volume growth, and `Tailer` bounds per-poll reads to `4 MiB`; however, rapid log flooding within the 2-second `auth-logger` retention interval can temporarily overshoot until the next sweep, and an attacker who gains root on the Docker *host* can modify `agent_output/` unless HMAC verification uses an external/protected key or off-host log shipping. Firewall `LOG` is rate-limited (`30/min`, burst `60`) to protect host logs while `DROP` stays unconditional.
 - **Shell, SFTP, and subshell telemetry evasion**: SFTP (`Subsystem sftp` remains enabled), `bash -l -c ...`, subshells (`python3 -c 'pty.spawn(...)'`, `bash -s`, `dash`), detached background processes, and traces over 4 MiB are not captured per command in `events.jsonl`/`network_attempts.jsonl` (use host firewall logs for bypassed egress attempts).
 
 ## Stopping and cleaning up
@@ -364,9 +415,8 @@ docker compose down -v   # also delete the raw-log volume
 - Each command runs in a fresh `bash -c`. Only a plain `cd` persists; variables, aliases and `cd` inside compound commands (`cd /tmp && …`) don't.
 - Commands typed in a shell started any other way (`python3 -c 'import pty; pty.spawn("/bin/bash")'`, `cd /tmp && bash`, `bash -s`) are not logged one by one; their trace arrives when that shell ends.
 - Inside a nested `sh`, commands still run under bash.
-- An attacker who guesses the log path can still append to or truncate the logs; they just can't read or delete them.
+- An attacker who guesses `/var/log/sysstat/events.jsonl` or `syscalls.jsonl` can still append to or truncate the currently active `0662` file (truncated files trigger a `truncation_detected` integrity event on the next poll), though they cannot read any logs, modify `auth.jsonl`, or modify `0640` rotated archives.
 - The attacker can find `strace` in the process list, a known honeypot tell.
-- Logs are not rotated.
 - Outbound containment requires applying the Linux host/VM firewall rules ([`deploy/egress-firewall.sh`](deploy/egress-firewall.sh)) alongside the Compose network configuration.
 
 ## Roadmap

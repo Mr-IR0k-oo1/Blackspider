@@ -93,6 +93,8 @@ agent_output/auth_events.jsonl
 agent_output/network_attempts.jsonl
 agent_output/intent_output_log.jsonl
 agent_output/intent_full_output.jsonl
+agent_output/integrity_manifest.jsonl
+agent_output/storage_status.json
 ```
 
 ### Conventions
@@ -121,7 +123,12 @@ agent_output/intent_full_output.jsonl
 6. **Large trace truncation**: Run a noisy command producing >4 MiB of `strace` output (e.g. `python3 -c 'import os; [os.stat("/etc/passwd") for _ in range(30000)]'`) and verify `command_telemetry.jsonl` records `trace_status: "truncated"`, `trace_truncated: true`, and `trace_bytes > 4194304`.
 7. **Symlink & permission hardening**: Verify `docker exec -u deploy honeypot cat /var/log/sysstat/auth.jsonl` and `events.jsonl` are denied, and `read_only: true` / `/tmp` `noexec` enforce expected boundaries (`touch /etc/test` fails; `/tmp` binary execution blocked).
 8. **Egress containment**: Run `sudo ./deploy/egress-firewall.sh apply && ./deploy/egress-firewall.sh verify` on a Linux host/VM and confirm inbound SSH succeeds while TCP, UDP, DNS, ICMP, metadata (`169.254.169.254`), host gateway (`172.30.99.1`), and proxy egress fail and log `BLACKSPIDER_EGRESS_DROP:` in `journalctl -k`.
-9. **Restart idempotency**: Run `docker compose restart comm-agent` and confirm it resumes from `.state/*.offset` without duplicating `clean_commands.log` or `command_telemetry.jsonl`.
+9. **Restart, rotation, & integrity verification**:
+   - Check storage status & manifest integrity:
+     - `docker compose exec comm-agent /usr/local/bin/blackspider storage`
+     - `docker compose exec comm-agent /usr/local/bin/blackspider verify-integrity` (expect `"status": "ok"`).
+   - Restart `comm-agent` (`docker compose restart comm-agent`) and confirm it resumes cleanly from atomic `.state/*.offset` files without duplicating `clean_commands.log` or `command_telemetry.jsonl`.
+   - Optionally smoke-test rotation with small limits (`BLACKSPIDER_MAX_FILE_BYTES=2048 BLACKSPIDER_MAX_ROTATED_FILES=2`) across multiple SSH commands, verify rotated raw files have mode `0640` (`root:telemetry`) while `events.jsonl` stays `0662`, and confirm `blackspider verify-integrity` still returns `"status": "ok"`.
 10. **Cleanup**: Run `docker compose down -v` (and `sudo ./deploy/egress-firewall.sh remove` if testing temporarily).
 
 ---
@@ -137,8 +144,8 @@ Mandatory guardrails:
 - Don't push the honeypot image to a registry: it holds the decoy's password hash.
 - Inside `fake-shell`, run the real bash only as `/bin/bash` (`REAL_BASH`). Plain `bash` resolves to `fake-shell` itself and would recurse.
 - Both containers enforce `read_only: true` (with explicit bounded `tmpfs` mounts), `no-new-privileges:true`, `cap_drop: [ALL]`, resource/PID/FD limits, and `restart: unless-stopped`. On `honeypot`, add back only the minimal capabilities required by `sshd` and `strace` (`SYS_PTRACE`, dropping `NET_RAW`, `MKNOD`, `SETFCAP`, `SETPCAP`, `FSETID`), disable IPv6 and Docker DNS upstream forwarding (`dns: 192.0.2.53`), disable bridge ICC/masquerade on `br-honeynet`, and mount **no host paths or Docker socket** into `honeypot`.
-- The `comm-agent` runs as non-root (UID 10001), keeps `network_mode: none` and `cap_drop: [ALL]`, and reads the honeypot volume read-only. Keep it that way.
-- Understand what container hardening **does not** mitigate: Docker without host firewall enforcement (`deploy/egress-firewall.sh`) still permits un-NATted host/LAN/metadata reachability, host kernel vulnerabilities, `0662` raw log tampering/flooding by `deploy`, `0755` binary inspection of `/usr/local/bin/bash`, SFTP/subshell telemetry evasion, and unrotated volume growth (`honeypot_logs` and `agent_output/`).
+- The `comm-agent` runs as non-root (UID 10001), keeps `network_mode: none` and `cap_drop: [ALL]`, and reads the honeypot volume read-only. Never pass `BLACKSPIDER_INTEGRITY_KEY` or `BLACKSPIDER_INTEGRITY_KEY_FILE` into `honeypot`.
+- Understand what container hardening **does not** mitigate: Docker without host firewall enforcement (`deploy/egress-firewall.sh`) still permits un-NATted host/LAN/metadata reachability, host kernel vulnerabilities, tampering/flooding on the active `0662` `events.jsonl`/`syscalls.jsonl` files between 2s rotation sweeps (mitigated on historical `0640` rotated files and flagged by `truncation_detected` in `integrity_manifest.jsonl`), `0755` binary inspection of `/usr/local/bin/bash`, and SFTP/subshell telemetry evasion.
 - **Never commit** secrets, `.env` files, keys, generated telemetry, raw honeypot logs or model binaries. `.gitignore` encodes this policy; review `git status` before every commit.
 - Report or close any privilege-escalation path found in the fake shell or container config before taking the deployment beyond the lab.
 
@@ -147,7 +154,7 @@ Mandatory guardrails:
 ## 6. Known architectural debt
 
 - ML artifact provenance (training scripts) is not versioned.
-- No log rotation on volumes; outbound egress containment relies on applying the Linux host firewall script (`deploy/egress-firewall.sh`) outside Docker Compose.
+- Outbound egress containment relies on applying the Linux host firewall script (`deploy/egress-firewall.sh`) outside Docker Compose.
 - Commands run in a fresh `bash -c`, so only a plain `cd` persists between them.
 
 New code should not make these worse.

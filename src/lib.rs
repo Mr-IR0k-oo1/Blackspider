@@ -16,8 +16,10 @@ pub mod embedding;
 pub mod events;
 #[cfg(feature = "agent")]
 pub mod intent;
+pub mod integrity;
 pub mod mitre;
 pub mod session;
 pub mod shell;
+pub mod storage;
 pub mod tail;
 pub mod transition;
