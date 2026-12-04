@@ -27,4 +27,6 @@ pub mod session;
 pub mod shell;
 pub mod storage;
 pub mod tail;
+#[cfg(feature = "agent")]
+pub mod train;
 pub mod transition;

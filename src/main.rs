@@ -4,6 +4,7 @@
 //! blackspider [run]             cleaner + intent listener (default)
 //! blackspider cleaner           honeypot events -> clean datasets & behavioral detections
 //! blackspider intent            clean commands -> intent JSONL
+//! blackspider train-intent      train linear intent classifier & transition matrix in Rust
 //! blackspider verify-integrity  verify manifest hash chain / HMAC & output batches
 //! blackspider storage           inspect raw + agent storage usage and retention policy
 //! blackspider eval-detections   evaluate behavioral rule precision, recall, & calibration
@@ -42,6 +43,7 @@ use blackspider::storage::{
     STORAGE_SCHEMA_VERSION, StorageReport, atomic_write, directory_file_bytes, enforce_retention,
 };
 use blackspider::tail::Tailer;
+use blackspider::train::{TrainConfig, train_intent_artifacts};
 use blackspider::transition::TransitionModel;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -842,6 +844,77 @@ fn cmd_analyst(paths: &Paths) -> Result<()> {
     serve_analyst(&cfg)
 }
 
+fn cmd_train_intent() -> Result<()> {
+    let mut cfg = TrainConfig {
+        corpus_path: None,
+        model_dir: std::env::var_os("BLACKSPIDER_EMBEDDING_MODEL")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("assets/models/minilm")),
+        out_classifier: std::env::var_os("BLACKSPIDER_CLASSIFIER")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("assets/trained_models/classifier.json")),
+        out_transitions: std::env::var_os("BLACKSPIDER_TRANSITION_MATRIX")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("assets/data/transition_matrix.json")),
+        out_mitre: std::env::var_os("BLACKSPIDER_MITRE_BUNDLE")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("assets/data/enterprise-attack.json")),
+    };
+
+    let mut args = std::env::args().skip(2);
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--corpus" => {
+                let val = args.next().context("--corpus requires <path>")?;
+                cfg.corpus_path = Some(PathBuf::from(val));
+            }
+            "--model-dir" => {
+                let val = args.next().context("--model-dir requires <path>")?;
+                cfg.model_dir = PathBuf::from(val);
+            }
+            "--out-classifier" => {
+                let val = args.next().context("--out-classifier requires <path>")?;
+                cfg.out_classifier = PathBuf::from(val);
+            }
+            "--out-transitions" => {
+                let val = args.next().context("--out-transitions requires <path>")?;
+                cfg.out_transitions = PathBuf::from(val);
+            }
+            "--out-mitre" => {
+                let val = args.next().context("--out-mitre requires <path>")?;
+                cfg.out_mitre = PathBuf::from(val);
+            }
+            other => bail!(
+                "unknown train-intent flag {other:?}; expected --corpus <path>, --model-dir <path>, --out-classifier <path>, --out-transitions <path>, or --out-mitre <path>"
+            ),
+        }
+    }
+
+    let report = train_intent_artifacts(&cfg)?;
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
+}
+
+fn print_usage() {
+    println!(
+        "BlackSpider agent\n\n\
+         Usage:\n  \
+         blackspider [run]             cleaner + intent listener (default)\n  \
+         blackspider cleaner           honeypot events -> clean datasets & behavioral detections\n  \
+         blackspider intent            clean commands -> intent JSONL\n  \
+         blackspider train-intent      train linear intent classifier & transition matrix in Rust\n  \
+         blackspider verify-integrity  verify manifest hash chain / HMAC & output batches\n  \
+         blackspider storage           inspect raw + agent storage usage and retention policy\n  \
+         blackspider eval-detections   evaluate behavioral rule precision, recall, & calibration\n  \
+         blackspider analyst           minimal local analyst HTTP/HTML/JSON UI (loopback + Bearer auth)\n  \
+         blackspider help              show this usage summary"
+    );
+}
+
 fn main() -> Result<()> {
     let cmd = std::env::args().nth(1);
     let paths = Paths::from_env();
@@ -849,12 +922,17 @@ fn main() -> Result<()> {
         None | Some("run") => run_all(),
         Some("cleaner") => run_cleaner(&paths),
         Some("intent") => run_intent(&paths),
+        Some("train-intent") => cmd_train_intent(),
         Some("verify-integrity") => cmd_verify_integrity(&paths),
         Some("storage") => cmd_storage(&paths),
         Some("eval-detections") => cmd_eval_detections(),
         Some("analyst") => cmd_analyst(&paths),
+        Some("help" | "--help" | "-h") => {
+            print_usage();
+            Ok(())
+        }
         Some(other) => bail!(
-            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, storage, eval-detections, or analyst"
+            "unknown command {other:?}; expected run, cleaner, intent, train-intent, verify-integrity, storage, eval-detections, analyst, or help"
         ),
     }
 }

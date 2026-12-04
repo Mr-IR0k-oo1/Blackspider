@@ -7,8 +7,24 @@ use serde::{Deserialize, Serialize};
 
 fn path_from_env(var: &str, default: &str) -> PathBuf {
     std::env::var_os(var)
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(default))
+}
+
+fn asset_path_from_env(var: &str, docker_default: &str, local_asset_default: &str) -> PathBuf {
+    if let Some(val) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+        return PathBuf::from(val);
+    }
+    let docker_path = PathBuf::from(docker_default);
+    if docker_path.exists() {
+        return docker_path;
+    }
+    let local_path = PathBuf::from(local_asset_default);
+    if local_path.exists() {
+        return local_path;
+    }
+    docker_path
 }
 
 fn u64_from_lookup<F: Fn(&str) -> Option<String>>(get: &F, var: &str, default: u64) -> u64 {
@@ -136,13 +152,26 @@ impl Paths {
             honeypot_syscalls: log_dir.join("syscalls.jsonl"),
             honeypot_auth: log_dir.join("auth.jsonl"),
             output_dir: path_from_env("BLACKSPIDER_OUTPUT_DIR", "/agent/output"),
-            embedding_model_dir: path_from_env("BLACKSPIDER_EMBEDDING_MODEL", "models/minilm"),
-            classifier: path_from_env("BLACKSPIDER_CLASSIFIER", "trained_models/classifier.json"),
-            transition_matrix: path_from_env(
+            embedding_model_dir: asset_path_from_env(
+                "BLACKSPIDER_EMBEDDING_MODEL",
+                "models/minilm",
+                "assets/models/minilm",
+            ),
+            classifier: asset_path_from_env(
+                "BLACKSPIDER_CLASSIFIER",
+                "trained_models/classifier.json",
+                "assets/trained_models/classifier.json",
+            ),
+            transition_matrix: asset_path_from_env(
                 "BLACKSPIDER_TRANSITION_MATRIX",
                 "data/transition_matrix.json",
+                "assets/data/transition_matrix.json",
             ),
-            mitre_bundle: path_from_env("BLACKSPIDER_MITRE_BUNDLE", "data/enterprise-attack.json"),
+            mitre_bundle: asset_path_from_env(
+                "BLACKSPIDER_MITRE_BUNDLE",
+                "data/enterprise-attack.json",
+                "assets/data/enterprise-attack.json",
+            ),
             firewall_log,
         }
     }
