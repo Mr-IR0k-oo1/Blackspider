@@ -1,0 +1,3 @@
+[cleaner] skipped 40 malformed auth line(s)
+[cleaner] skipped 100 malformed event line(s)
+[cleaner] skipped 20 malformed trace envelope line(s)

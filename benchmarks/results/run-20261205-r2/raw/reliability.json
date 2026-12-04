@@ -1,0 +1,1506 @@
+[
+  {
+    "case": "empty_input",
+    "rep": 0,
+    "notes": "three empty raw files; cleaner run for a fixed 3 s",
+    "run": {
+      "ready_ms": 21.410347999790247,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.001753101000304,
+      "resources": {
+        "samples": 28,
+        "cpu_pct_mean": 0.0,
+        "cpu_pct_max": 0.0,
+        "cpu_seconds_total": 0.0,
+        "rss_kb_mean": 7004.0,
+        "rss_kb_max": 7004,
+        "rss_kb_first": 7004,
+        "rss_kb_last": 7004,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 118784,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 21739,
+        "rchar_bytes": 0,
+        "wchar_bytes_per_s": 7382.165172507471
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 0
+      },
+      "command_telemetry": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 0
+      },
+      "auth_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_event_id": 0,
+        "total_records": 0
+      },
+      "clean_syscalls_records": 0,
+      "detections": 0,
+      "detection_rule_ids": []
+    },
+    "integrity_ok": false,
+    "integrity_exit": 1,
+    "raw_input_bytes": 0
+  },
+  {
+    "case": "malformed_lines",
+    "rep": 0,
+    "notes": "~1000 valid commands; 306 garbage lines (8 kinds incl. invalid UTF-8, truncated JSON, empty line) after every 10th line in all 3 files",
+    "run": {
+      "ready_ms": 21.8163229997117,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.489625672999864,
+      "resources": {
+        "samples": 14,
+        "cpu_pct_mean": 4.296335580052048,
+        "cpu_pct_max": 27.957148773334467,
+        "cpu_seconds_total": 0.06,
+        "rss_kb_mean": 16212.285714285714,
+        "rss_kb_max": 17544,
+        "rss_kb_first": 7008,
+        "rss_kb_last": 17544,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2306048,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2194625,
+        "rchar_bytes": 2157223,
+        "wchar_bytes_per_s": 1539331.556428421
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 996,
+        "delivered": 996,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 996
+      },
+      "command_telemetry": {
+        "expected": 996,
+        "delivered": 996,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 996
+      },
+      "auth_events": {
+        "expected": 20,
+        "delivered": 20,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 40,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 996,
+      "detections": 20,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2144935
+  },
+  {
+    "case": "missing_fields",
+    "rep": 0,
+    "notes": "500 valid commands preceded by 20 records each of 10 missing/invalid-field kinds: ['command_no_command_id', 'command_no_cmd', 'command_no_session', 'command_no_ts', 'command_schema_v2', 'event_unknown_type', 'command_end_no_command_id', 'auth_no_event_id', 'auth_no_auth_result', 'trace_no_command_id']",
+    "run": {
+      "ready_ms": 26.869840000017575,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.7460123999999269,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 4.110501001774878,
+        "cpu_pct_max": 17.70802390401141,
+        "cpu_seconds_total": 0.07,
+        "rss_kb_mean": 11463.0,
+        "rss_kb_max": 12528,
+        "rss_kb_first": 7504,
+        "rss_kb_last": 12160,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 1228800,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 1110558,
+        "rchar_bytes": 1123873,
+        "wchar_bytes_per_s": 654270.0600919053
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_command_id": 20,
+        "total_records": 537
+      },
+      "command_telemetry": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 497
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 497,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 1111585
+  },
+  {
+    "case": "duplicate_lines",
+    "rep": 0,
+    "notes": "500 commands; every raw line in all 3 files written twice consecutively (byte-identical)",
+    "run": {
+      "ready_ms": 21.799099999952887,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.774367342000005,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 6.976970589115408,
+        "cpu_pct_max": 33.936225077512944,
+        "cpu_seconds_total": 0.12,
+        "rss_kb_mean": 13739.5,
+        "rss_kb_max": 16620,
+        "rss_kb_first": 6736,
+        "rss_kb_last": 15296,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2232320,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2121810,
+        "rchar_bytes": 2143730,
+        "wchar_bytes_per_s": 1252470.33823269
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 497,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 994
+      },
+      "command_telemetry": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 497,
+        "unexpected_keys": 0,
+        "total_records": 994
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 10,
+        "unexpected_keys": 30,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 994,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2131442
+  },
+  {
+    "case": "oversized_line",
+    "rep": 0,
+    "notes": "one 3000189-byte command line (> MAX_PARTIAL_LINE_BYTES 2 MiB) first in events.jsonl, then 500 valid commands",
+    "run": {
+      "ready_ms": 43.341303000033804,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.7267675980001513,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 13.41173888375941,
+        "cpu_pct_max": 52.19336482992634,
+        "cpu_seconds_total": 0.23,
+        "rss_kb_mean": 26124.75,
+        "rss_kb_max": 34112,
+        "rss_kb_first": 8028,
+        "rss_kb_last": 26140,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 7208960,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 7099894,
+        "rchar_bytes": 4078120,
+        "wchar_bytes_per_s": 4155143.6764791943
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 1,
+        "records_without_command_id": 0,
+        "total_records": 498
+      },
+      "command_telemetry": {
+        "expected": 497,
+        "delivered": 497,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 497
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 497,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 4065908
+  },
+  {
+    "case": "partial_line",
+    "rep": 0,
+    "notes": "200 commands; the last `command` line is half-written (no newline) for 2 s while the cleaner runs, then completed",
+    "run": {
+      "ready_ms": 32.71999400021741,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.740308066000125,
+      "resources": {
+        "samples": 33,
+        "cpu_pct_mean": 1.3849306576606615,
+        "cpu_pct_max": 17.75314556443886,
+        "cpu_seconds_total": 0.05,
+        "rss_kb_mean": 8904.727272727272,
+        "rss_kb_max": 9184,
+        "rss_kb_first": 7420,
+        "rss_kb_last": 9052,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 692224,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 472399,
+        "rchar_bytes": 452669,
+        "wchar_bytes_per_s": 130724.46522954313
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 201,
+        "delivered": 201,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 201
+      },
+      "command_telemetry": {
+        "expected": 201,
+        "delivered": 201,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 201
+      },
+      "auth_events": {
+        "expected": 5,
+        "delivered": 5,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 10,
+        "records_without_event_id": 0,
+        "total_records": 15
+      },
+      "clean_syscalls_records": 201,
+      "detections": 5,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 432009
+  },
+  {
+    "case": "restart_sigkill",
+    "rep": 0,
+    "notes": "20000 preloaded commands; cleaner SIGKILLed 3x mid-drain (0.6/0.8/1.0 s after ready), restarted, then drained",
+    "kill_progress": [
+      {
+        "kill": 1,
+        "telemetry_delivered": 7027,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      },
+      {
+        "kill": 2,
+        "telemetry_delivered": 7027,
+        "telemetry_duplicated": 7027,
+        "clean_duplicated": 7052
+      },
+      {
+        "kill": 3,
+        "telemetry_delivered": 14089,
+        "telemetry_duplicated": 7027,
+        "clean_duplicated": 7052
+      }
+    ],
+    "run": {
+      "ready_ms": 0.716789999842149,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 2.364656868000111,
+      "resources": {
+        "samples": 14,
+        "cpu_pct_mean": 17.420803195357596,
+        "cpu_pct_max": 52.00517118622322,
+        "cpu_seconds_total": 0.29,
+        "rss_kb_mean": 37280.28571428572,
+        "rss_kb_max": 43572,
+        "rss_kb_first": 30540,
+        "rss_kb_last": 37248,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 8740864,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 8640199,
+        "rchar_bytes": 12582912,
+        "wchar_bytes_per_s": 3769720.331588133
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 19998,
+        "delivered": 19998,
+        "lost": 0,
+        "duplicated": 7052,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 27050
+      },
+      "command_telemetry": {
+        "expected": 19998,
+        "delivered": 19998,
+        "lost": 0,
+        "duplicated": 7027,
+        "unexpected_keys": 0,
+        "total_records": 27025
+      },
+      "auth_events": {
+        "expected": 100,
+        "delivered": 100,
+        "lost": 0,
+        "duplicated": 100,
+        "unexpected_keys": 200,
+        "records_without_event_id": 0,
+        "total_records": 500
+      },
+      "clean_syscalls_records": 10869,
+      "detections": 200,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0
+  },
+  {
+    "case": "empty_input",
+    "rep": 1,
+    "notes": "three empty raw files; cleaner run for a fixed 3 s",
+    "run": {
+      "ready_ms": 22.17854799982888,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.0168065169996225,
+      "resources": {
+        "samples": 27,
+        "cpu_pct_mean": 0.3425381948567599,
+        "cpu_pct_max": 8.905993066275757,
+        "cpu_seconds_total": 0.01,
+        "rss_kb_mean": 7456.0,
+        "rss_kb_max": 7456,
+        "rss_kb_first": 7456,
+        "rss_kb_last": 7456,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 98304,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 17802,
+        "rchar_bytes": 0,
+        "wchar_bytes_per_s": 6090.734911728479
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 0
+      },
+      "command_telemetry": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 0
+      },
+      "auth_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_event_id": 0,
+        "total_records": 0
+      },
+      "clean_syscalls_records": 0,
+      "detections": 0,
+      "detection_rule_ids": []
+    },
+    "integrity_ok": false,
+    "integrity_exit": 1,
+    "raw_input_bytes": 0
+  },
+  {
+    "case": "malformed_lines",
+    "rep": 1,
+    "notes": "~1000 valid commands; 306 garbage lines (8 kinds incl. invalid UTF-8, truncated JSON, empty line) after every 10th line in all 3 files",
+    "run": {
+      "ready_ms": 21.48407999993651,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.754684000999987,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 6.52272248256728,
+        "cpu_pct_max": 26.678064484351083,
+        "cpu_seconds_total": 0.11,
+        "rss_kb_mean": 15514.25,
+        "rss_kb_max": 17460,
+        "rss_kb_first": 7760,
+        "rss_kb_last": 17460,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2310144,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2196502,
+        "rchar_bytes": 1555739,
+        "wchar_bytes_per_s": 1302093.781492679
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 997,
+        "delivered": 997,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 997
+      },
+      "command_telemetry": {
+        "expected": 997,
+        "delivered": 997,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 997
+      },
+      "auth_events": {
+        "expected": 20,
+        "delivered": 20,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 40,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 997,
+      "detections": 20,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2146829
+  },
+  {
+    "case": "missing_fields",
+    "rep": 1,
+    "notes": "500 valid commands preceded by 20 records each of 10 missing/invalid-field kinds: ['command_no_command_id', 'command_no_cmd', 'command_no_session', 'command_no_ts', 'command_schema_v2', 'event_unknown_type', 'command_end_no_command_id', 'auth_no_event_id', 'auth_no_auth_result', 'trace_no_command_id']",
+    "run": {
+      "ready_ms": 21.704662000047392,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.460485840000274,
+      "resources": {
+        "samples": 13,
+        "cpu_pct_mean": 4.438192097175711,
+        "cpu_pct_max": 26.76950081175777,
+        "cpu_seconds_total": 0.06,
+        "rss_kb_mean": 11291.692307692309,
+        "rss_kb_max": 11980,
+        "rss_kb_first": 8456,
+        "rss_kb_last": 11884,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 1216512,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 1108057,
+        "rchar_bytes": 775865,
+        "wchar_bytes_per_s": 822733.1452331452
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_command_id": 20,
+        "total_records": 538
+      },
+      "command_telemetry": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 498
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 498,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 1112438
+  },
+  {
+    "case": "duplicate_lines",
+    "rep": 1,
+    "notes": "500 commands; every raw line in all 3 files written twice consecutively (byte-identical)",
+    "run": {
+      "ready_ms": 21.84906200000114,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.4775907989996995,
+      "resources": {
+        "samples": 14,
+        "cpu_pct_mean": 6.867620130160225,
+        "cpu_pct_max": 35.561535583329146,
+        "cpu_seconds_total": 0.1,
+        "rss_kb_mean": 14171.142857142857,
+        "rss_kb_max": 16372,
+        "rss_kb_first": 8260,
+        "rss_kb_last": 15828,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2228224,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2121558,
+        "rchar_bytes": 1550590,
+        "wchar_bytes_per_s": 1451531.198686371
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 498,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 996
+      },
+      "command_telemetry": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 498,
+        "unexpected_keys": 0,
+        "total_records": 996
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 10,
+        "unexpected_keys": 30,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 996,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2133156
+  },
+  {
+    "case": "oversized_line",
+    "rep": 1,
+    "notes": "one 3000189-byte command line (> MAX_PARTIAL_LINE_BYTES 2 MiB) first in events.jsonl, then 500 valid commands",
+    "run": {
+      "ready_ms": 32.77448500011815,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 2.25004633799972,
+      "resources": {
+        "samples": 20,
+        "cpu_pct_mean": 9.96814304532783,
+        "cpu_pct_max": 52.94235147930838,
+        "cpu_seconds_total": 0.22,
+        "rss_kb_mean": 27834.4,
+        "rss_kb_max": 34204,
+        "rss_kb_first": 7468,
+        "rss_kb_last": 26368,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 7208960,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 7099505,
+        "rchar_bytes": 4083056,
+        "wchar_bytes_per_s": 3265191.0959849153
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 1,
+        "records_without_command_id": 0,
+        "total_records": 499
+      },
+      "command_telemetry": {
+        "expected": 498,
+        "delivered": 498,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 498
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 498,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 4066760
+  },
+  {
+    "case": "partial_line",
+    "rep": 1,
+    "notes": "200 commands; the last `command` line is half-written (no newline) for 2 s while the cleaner runs, then completed",
+    "run": {
+      "ready_ms": 591.6797049999332,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.6537360940001236,
+      "resources": {
+        "samples": 32,
+        "cpu_pct_mean": 1.1468531916494487,
+        "cpu_pct_max": 8.96768124802314,
+        "cpu_seconds_total": 0.04,
+        "rss_kb_mean": 8719.125,
+        "rss_kb_max": 8764,
+        "rss_kb_first": 7768,
+        "rss_kb_last": 8764,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 684032,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 467838,
+        "rchar_bytes": 321835,
+        "wchar_bytes_per_s": 135061.05834464042
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 200,
+        "delivered": 200,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 200
+      },
+      "command_telemetry": {
+        "expected": 200,
+        "delivered": 200,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 200
+      },
+      "auth_events": {
+        "expected": 5,
+        "delivered": 5,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 10,
+        "records_without_event_id": 0,
+        "total_records": 15
+      },
+      "clean_syscalls_records": 200,
+      "detections": 5,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 429072
+  },
+  {
+    "case": "restart_sigkill",
+    "rep": 1,
+    "notes": "20000 preloaded commands; cleaner SIGKILLed 3x mid-drain (0.6/0.8/1.0 s after ready), restarted, then drained",
+    "kill_progress": [
+      {
+        "kill": 1,
+        "telemetry_delivered": 7028,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      },
+      {
+        "kill": 2,
+        "telemetry_delivered": 19987,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      },
+      {
+        "kill": 3,
+        "telemetry_delivered": 19987,
+        "telemetry_duplicated": 12959,
+        "clean_duplicated": 12934
+      }
+    ],
+    "run": {
+      "ready_ms": 0.7063680000101158,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.66927374099987,
+      "resources": {
+        "samples": 11,
+        "cpu_pct_mean": 10.826980800651087,
+        "cpu_pct_max": 45.4548508284103,
+        "cpu_seconds_total": 0.12,
+        "rss_kb_mean": 22858.18181818182,
+        "rss_kb_max": 26928,
+        "rss_kb_first": 22092,
+        "rss_kb_last": 22708,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 4239360,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 4199524,
+        "rchar_bytes": 4194304,
+        "wchar_bytes_per_s": 2666703.073406147
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 19987,
+        "delivered": 19987,
+        "lost": 0,
+        "duplicated": 12934,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 32921
+      },
+      "command_telemetry": {
+        "expected": 19987,
+        "delivered": 19987,
+        "lost": 0,
+        "duplicated": 12959,
+        "unexpected_keys": 0,
+        "total_records": 32946
+      },
+      "auth_events": {
+        "expected": 100,
+        "delivered": 100,
+        "lost": 0,
+        "duplicated": 100,
+        "unexpected_keys": 200,
+        "records_without_event_id": 0,
+        "total_records": 500
+      },
+      "clean_syscalls_records": 5436,
+      "detections": 0,
+      "detection_rule_ids": []
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0
+  },
+  {
+    "case": "empty_input",
+    "rep": 2,
+    "notes": "three empty raw files; cleaner run for a fixed 3 s",
+    "run": {
+      "ready_ms": 32.53931100016416,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.0167442050001227,
+      "resources": {
+        "samples": 27,
+        "cpu_pct_mean": 0.33590179160306255,
+        "cpu_pct_max": 8.733446581679626,
+        "cpu_seconds_total": 0.01,
+        "rss_kb_mean": 6904.0,
+        "rss_kb_max": 6904,
+        "rss_kb_first": 6904,
+        "rss_kb_last": 6904,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 94208,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 17745,
+        "rchar_bytes": 0,
+        "wchar_bytes_per_s": 5917.761622090308
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 0
+      },
+      "command_telemetry": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 0
+      },
+      "auth_events": {
+        "expected": 0,
+        "delivered": 0,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_event_id": 0,
+        "total_records": 0
+      },
+      "clean_syscalls_records": 0,
+      "detections": 0,
+      "detection_rule_ids": []
+    },
+    "integrity_ok": false,
+    "integrity_exit": 1,
+    "raw_input_bytes": 0
+  },
+  {
+    "case": "malformed_lines",
+    "rep": 2,
+    "notes": "~1000 valid commands; 306 garbage lines (8 kinds incl. invalid UTF-8, truncated JSON, empty line) after every 10th line in all 3 files",
+    "run": {
+      "ready_ms": 21.67482300001211,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.7428415829999722,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 5.970591121541426,
+        "cpu_pct_max": 36.3814430955388,
+        "cpu_seconds_total": 0.1,
+        "rss_kb_mean": 15420.25,
+        "rss_kb_max": 17612,
+        "rss_kb_first": 6896,
+        "rss_kb_last": 17612,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2310144,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2198371,
+        "rchar_bytes": 2159494,
+        "wchar_bytes_per_s": 1303820.058122294
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 4 malformed auth line(s)",
+        "[cleaner] skipped 178 malformed event line(s)",
+        "[cleaner] skipped 86 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 997,
+        "delivered": 997,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 997
+      },
+      "command_telemetry": {
+        "expected": 997,
+        "delivered": 997,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 997
+      },
+      "auth_events": {
+        "expected": 20,
+        "delivered": 20,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 40,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 997,
+      "detections": 20,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2147206
+  },
+  {
+    "case": "missing_fields",
+    "rep": 2,
+    "notes": "500 valid commands preceded by 20 records each of 10 missing/invalid-field kinds: ['command_no_command_id', 'command_no_cmd', 'command_no_session', 'command_no_ts', 'command_schema_v2', 'event_unknown_type', 'command_end_no_command_id', 'auth_no_event_id', 'auth_no_auth_result', 'trace_no_command_id']",
+    "run": {
+      "ready_ms": 43.06318800036024,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.7576985599998807,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 4.547495872595018,
+        "cpu_pct_max": 25.492444128706875,
+        "cpu_seconds_total": 0.08,
+        "rss_kb_mean": 10789.75,
+        "rss_kb_max": 12152,
+        "rss_kb_first": 6792,
+        "rss_kb_last": 11456,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 1216512,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 1106371,
+        "rchar_bytes": 1121446,
+        "wchar_bytes_per_s": 639520.8092485549
+      },
+      "stderr_lines": 3,
+      "stderr_head": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ],
+      "stderr_tail": [
+        "[cleaner] skipped 40 malformed auth line(s)",
+        "[cleaner] skipped 100 malformed event line(s)",
+        "[cleaner] skipped 20 malformed trace envelope line(s)"
+      ]
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_command_id": 20,
+        "total_records": 536
+      },
+      "command_telemetry": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 496
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 496,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 1109158
+  },
+  {
+    "case": "duplicate_lines",
+    "rep": 2,
+    "notes": "500 commands; every raw line in all 3 files written twice consecutively (byte-identical)",
+    "run": {
+      "ready_ms": 21.754086000328243,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.481292010999823,
+      "resources": {
+        "samples": 13,
+        "cpu_pct_mean": 9.25041744531281,
+        "cpu_pct_max": 33.858909956069844,
+        "cpu_seconds_total": 0.13,
+        "rss_kb_mean": 14001.23076923077,
+        "rss_kb_max": 16764,
+        "rss_kb_first": 6868,
+        "rss_kb_last": 15512,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 2228224,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 2117219,
+        "rchar_bytes": 2138886,
+        "wchar_bytes_per_s": 1550508.2387403883
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 496,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 992
+      },
+      "command_telemetry": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 496,
+        "unexpected_keys": 0,
+        "total_records": 992
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 10,
+        "unexpected_keys": 30,
+        "records_without_event_id": 0,
+        "total_records": 60
+      },
+      "clean_syscalls_records": 992,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 2126598
+  },
+  {
+    "case": "oversized_line",
+    "rep": 2,
+    "notes": "one 3000189-byte command line (> MAX_PARTIAL_LINE_BYTES 2 MiB) first in events.jsonl, then 500 valid commands",
+    "run": {
+      "ready_ms": 27.1808620000229,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.7254473160000998,
+      "resources": {
+        "samples": 16,
+        "cpu_pct_mean": 11.4162862110384,
+        "cpu_pct_max": 71.59127602680326,
+        "cpu_seconds_total": 0.19,
+        "rss_kb_mean": 26369.25,
+        "rss_kb_max": 36660,
+        "rss_kb_first": 7744,
+        "rss_kb_last": 25948,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 7204864,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 7097784,
+        "rchar_bytes": 4075705,
+        "wchar_bytes_per_s": 4233186.616568259
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 1,
+        "records_without_command_id": 0,
+        "total_records": 497
+      },
+      "command_telemetry": {
+        "expected": 496,
+        "delivered": 496,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 496
+      },
+      "auth_events": {
+        "expected": 10,
+        "delivered": 10,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 20,
+        "records_without_event_id": 0,
+        "total_records": 30
+      },
+      "clean_syscalls_records": 496,
+      "detections": 10,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 4063491
+  },
+  {
+    "case": "partial_line",
+    "rep": 2,
+    "notes": "200 commands; the last `command` line is half-written (no newline) for 2 s while the cleaner runs, then completed",
+    "run": {
+      "ready_ms": 21.82452299985016,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 3.9951674909998474,
+      "resources": {
+        "samples": 36,
+        "cpu_pct_mean": 1.0482375310066756,
+        "cpu_pct_max": 9.272818438021407,
+        "cpu_seconds_total": 0.04,
+        "rss_kb_mean": 8232.555555555555,
+        "rss_kb_max": 8488,
+        "rss_kb_first": 7388,
+        "rss_kb_last": 8276,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 716800,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 468677,
+        "rchar_bytes": 321981,
+        "wchar_bytes_per_s": 119204.66973573771
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 197,
+        "delivered": 197,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 197
+      },
+      "command_telemetry": {
+        "expected": 197,
+        "delivered": 197,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 197
+      },
+      "auth_events": {
+        "expected": 5,
+        "delivered": 5,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 10,
+        "records_without_event_id": 0,
+        "total_records": 15
+      },
+      "clean_syscalls_records": 197,
+      "detections": 5,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0,
+    "raw_input_bytes": 423041
+  },
+  {
+    "case": "restart_sigkill",
+    "rep": 2,
+    "notes": "20000 preloaded commands; cleaner SIGKILLed 3x mid-drain (0.6/0.8/1.0 s after ready), restarted, then drained",
+    "kill_progress": [
+      {
+        "kill": 1,
+        "telemetry_delivered": 7025,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      },
+      {
+        "kill": 2,
+        "telemetry_delivered": 14091,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      },
+      {
+        "kill": 3,
+        "telemetry_delivered": 19994,
+        "telemetry_duplicated": 0,
+        "clean_duplicated": 0
+      }
+    ],
+    "run": {
+      "ready_ms": 0.514271000156441,
+      "crashed_before_stop": false,
+      "exit_code_after_stop": -15,
+      "elapsed_s": 1.6601790390000133,
+      "resources": {
+        "samples": 11,
+        "cpu_pct_mean": 11.385793312788683,
+        "cpu_pct_max": 43.92288150482325,
+        "cpu_seconds_total": 0.13,
+        "rss_kb_mean": 23572.363636363636,
+        "rss_kb_max": 26908,
+        "rss_kb_first": 21904,
+        "rss_kb_last": 26908,
+        "procs_max": 1,
+        "threads_max": 1,
+        "disk_write_bytes": 4235264,
+        "disk_read_bytes": 0,
+        "wchar_bytes": 4199448,
+        "rchar_bytes": 4194304,
+        "wchar_bytes_per_s": 2655189.6813353566
+      },
+      "stderr_lines": 0,
+      "stderr_head": [],
+      "stderr_tail": []
+    },
+    "tally": {
+      "clean_events": {
+        "expected": 19994,
+        "delivered": 19994,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "records_without_command_id": 0,
+        "total_records": 19994
+      },
+      "command_telemetry": {
+        "expected": 19994,
+        "delivered": 19994,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 0,
+        "total_records": 19994
+      },
+      "auth_events": {
+        "expected": 100,
+        "delivered": 100,
+        "lost": 0,
+        "duplicated": 0,
+        "unexpected_keys": 200,
+        "records_without_event_id": 0,
+        "total_records": 300
+      },
+      "clean_syscalls_records": 10872,
+      "detections": 100,
+      "detection_rule_ids": [
+        "BS-DISC-001"
+      ]
+    },
+    "integrity_ok": true,
+    "integrity_exit": 0
+  }
+]

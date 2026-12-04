@@ -1,0 +1,110 @@
+{
+  "scenarios_evaluated": 10,
+  "true_positives": 11,
+  "false_positives": 0,
+  "false_negatives": 0,
+  "true_negatives": 3,
+  "precision": 1.0,
+  "recall": 1.0,
+  "false_positive_rate": 0.0,
+  "mean_benign_score": 0.0,
+  "mean_positive_confidence": 0.8383,
+  "per_scenario": [
+    {
+      "name": "benign_developer_maintenance",
+      "expected": [],
+      "detected": [],
+      "max_confidence": 0.0
+    },
+    {
+      "name": "benign_single_password_typo_and_passwd_head",
+      "expected": [],
+      "detected": [],
+      "max_confidence": 0.0
+    },
+    {
+      "name": "benign_single_recon_and_cron_read",
+      "expected": [],
+      "detected": [],
+      "max_confidence": 0.0
+    },
+    {
+      "name": "auth_password_guessing_with_compromise",
+      "expected": [
+        "BS-AUTH-001"
+      ],
+      "detected": [
+        "BS-AUTH-001"
+      ],
+      "max_confidence": 0.91
+    },
+    {
+      "name": "auth_password_spraying",
+      "expected": [
+        "BS-AUTH-002"
+      ],
+      "detected": [
+        "BS-AUTH-002"
+      ],
+      "max_confidence": 0.84
+    },
+    {
+      "name": "auth_credential_stuffing_invalid_users",
+      "expected": [
+        "BS-AUTH-003"
+      ],
+      "detected": [
+        "BS-AUTH-003"
+      ],
+      "max_confidence": 0.78
+    },
+    {
+      "name": "multi_domain_discovery_and_obfuscated_exec",
+      "expected": [
+        "BS-DISC-001",
+        "BS-OBF-001"
+      ],
+      "detected": [
+        "BS-DISC-001",
+        "BS-OBF-001"
+      ],
+      "max_confidence": 0.8
+    },
+    {
+      "name": "python_interpreter_download_and_blocked_callback",
+      "expected": [
+        "BS-EXEC-001",
+        "BS-C2-001"
+      ],
+      "detected": [
+        "BS-EXEC-001",
+        "BS-C2-001"
+      ],
+      "max_confidence": 0.88
+    },
+    {
+      "name": "persistence_and_credential_access",
+      "expected": [
+        "BS-PERS-001",
+        "BS-CRED-001"
+      ],
+      "detected": [
+        "BS-PERS-001",
+        "BS-CRED-001"
+      ],
+      "max_confidence": 0.9
+    },
+    {
+      "name": "ssh_tunneling_lateral_and_destructive_impact",
+      "expected": [
+        "BS-LAT-001",
+        "BS-IMP-001"
+      ],
+      "detected": [
+        "BS-LAT-001",
+        "BS-IMP-001"
+      ],
+      "max_confidence": 0.88
+    }
+  ]
+}

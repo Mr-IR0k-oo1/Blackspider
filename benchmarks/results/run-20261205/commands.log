@@ -1,0 +1,10 @@
+# Exact commands executed for run-20261205 (cwd = repo root)
+$ cargo build --release --locked --offline --bins
+$ (cd benchmarks && ../benchmarks/.venv/bin/python -m collectors.environment) > raw/environment.json
+$ cargo test --locked --offline                          > logs/cargo_test_default.log
+$ cargo test --locked --offline --no-default-features    > logs/cargo_test_no_default.log
+$ cargo test --locked --offline --test eval_suite -- --ignored > logs/cargo_test_eval_suite_ignored_ml.log
+# NOTE: /usr/bin/time not installed (exit 127); the two cargo test commands above were re-run with the bash `time` builtin:
+$ bash -c 'time cargo test --locked --offline ' > logs/cargo_test_default.log 2>&1
+$ bash -c 'time cargo test --locked --offline --no-default-features' > logs/cargo_test_no_default.log 2>&1
+$ benchmarks/results/run-20261205/drivers/run_pipeline.sh $RUN > logs/pipeline.log 2>&1   # wraps: BS_BENCH_CONFIG=config/run.json .venv/bin/python -m runners.pipeline --exp <name> (run from benchmarks/)

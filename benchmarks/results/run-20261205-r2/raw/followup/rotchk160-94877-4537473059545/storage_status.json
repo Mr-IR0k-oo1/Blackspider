@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "ts": "2026-12-04T21:00:26.598454Z",
+  "limit_policy": "rotate_and_prune",
+  "any_limit_reached": false,
+  "any_writes_halted": false,
+  "agent_output": {
+    "schema_version": 1,
+    "ts": "2026-12-04T21:00:26.598451Z",
+    "dir": "/home/oreo/Projects/Blackspider/benchmarks/.scratch/rotchk160-94877-4537473059545/out",
+    "total_bytes": 70452606,
+    "budget_bytes": 268435456,
+    "usage_pct": 26.2,
+    "limit_policy": "rotate_and_prune",
+    "limit_reached": false,
+    "writes_halted": false,
+    "rotated_this_pass": 0,
+    "pruned_this_pass": 0,
+    "streams": [
+      {
+        "stream": "clean_commands.log",
+        "active_bytes": 61829,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "clean_events.jsonl",
+        "active_bytes": 778063,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "command_telemetry.jsonl",
+        "active_bytes": 2187271,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "network_attempts.jsonl",
+        "active_bytes": 0,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "auth_events.jsonl",
+        "active_bytes": 41652,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "clean_syscalls.jsonl",
+        "active_bytes": 4424921,
+        "rotated_bytes": 62796345,
+        "rotated_count": 3
+      },
+      {
+        "stream": "detections.jsonl",
+        "active_bytes": 141176,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "intent_output_log.jsonl",
+        "active_bytes": 0,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      },
+      {
+        "stream": "intent_full_output.jsonl",
+        "active_bytes": 0,
+        "rotated_bytes": 0,
+        "rotated_count": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 3.59s
+cargo build --release --locked --offline --bins  0.20s user 0.19s system 10% cpu 3.882 total

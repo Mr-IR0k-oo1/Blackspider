@@ -1,0 +1,1 @@
+{"_comment": "throwaway warm-up for the backlog/trace_size experiments (which have no built-in warm-up)", "repetitions": 1, "pipeline": {"backlog": {"sizes": [2000]}}}

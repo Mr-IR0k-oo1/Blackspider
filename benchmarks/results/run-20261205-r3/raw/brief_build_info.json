@@ -1,0 +1,103 @@
+{
+ "pages_note": "see PDF",
+ "commit": "cf4c626fb509bbabbfa1c415c9357847f205f85a",
+ "tests": {
+  "cargo_test_default": {
+   "passed": 128,
+   "failed": 0,
+   "ignored": 1
+  },
+  "cargo_test_no_default": {
+   "passed": 111,
+   "failed": 0,
+   "ignored": 0
+  },
+  "cargo_test_eval_suite_ignored_ml": {
+   "passed": 1,
+   "failed": 0,
+   "ignored": 0
+  }
+ },
+ "steps": [
+  [
+   "build",
+   "0"
+  ],
+  [
+   "environment",
+   "0"
+  ],
+  [
+   "test_default",
+   "0"
+  ],
+  [
+   "test_no_default",
+   "0"
+  ],
+  [
+   "test_ml_ignored",
+   "0"
+  ],
+  [
+   "eval_detections",
+   "0"
+  ],
+  [
+   "pipeline_warmup",
+   "0"
+  ],
+  [
+   "pipeline_null_harness",
+   "0"
+  ],
+  [
+   "pipeline_backlog",
+   "0"
+  ],
+  [
+   "pipeline_trace_size",
+   "0"
+  ],
+  [
+   "pipeline_scaling",
+   "0"
+  ],
+  [
+   "pipeline_rate_sweep",
+   "0"
+  ],
+  [
+   "pipeline_auth_flood",
+   "0"
+  ],
+  [
+   "pipeline_sustained",
+   "0"
+  ],
+  [
+   "move_pipeline_raw",
+   "0"
+  ],
+  [
+   "reliability_detection",
+   "0"
+  ],
+  [
+   "trace_drain16",
+   "0"
+  ],
+  [
+   "aggregate",
+   "0"
+  ],
+  [
+   "followup_checks",
+   "0"
+  ],
+  [
+   "batch_probe",
+   "0"
+  ]
+ ]
+}
