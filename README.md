@@ -519,7 +519,8 @@ Per-attacker session correlation, command risk scoring, eBPF-based syscall captu
 
 ## Further reading
 
-[DEVELOPMENT.md](DEVELOPMENT.md): development workflow, smoke test, security requirements.
+- [EVALUATION.md](EVALUATION.md): separated unit, integration, CI, and Linux Docker smoke evaluation suites.
+- [DEVELOPMENT.md](DEVELOPMENT.md): development workflow, smoke test, security requirements.
 
 ## License
 

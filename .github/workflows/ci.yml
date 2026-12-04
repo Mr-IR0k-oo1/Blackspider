@@ -1,0 +1,79 @@
+name: BlackSpider CI & Evaluation Suite
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  rust-unit-and-lint:
+    name: Rust Lint & Unit Tests (No Private ML Assets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy lint check (all targets)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Unit tests (agent + shell)
+        run: cargo test --locked --lib --bins
+
+      - name: Shell-only build & unit tests (--no-default-features)
+        run: cargo test --locked --no-default-features --lib --bins
+
+      - name: Build decoy binaries (--no-default-features)
+        run: cargo build --locked --no-default-features --bin fake-shell --bin auth-logger
+
+  integration-evaluation:
+    name: Integration Evaluation Suite (Harmless Fixtures)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run offline evaluation suite (no private ML assets required)
+        run: cargo test --locked --test eval_suite
+
+      - name: Run scenario precision/recall/calibration benchmark CLI
+        run: cargo run --locked --bin blackspider -- eval-detections
+
+      - name: Smoke-check analyst loopback server refusal & fixture API
+        run: |
+          cargo build --locked --bin blackspider
+          ! ./target/debug/blackspider analyst --fixture --bind 0.0.0.0:18788
+          BLACKSPIDER_ANALYST_TOKEN="ci-explicit-analyst-token-0123456789" \
+            ./target/debug/blackspider analyst --fixture --bind 127.0.0.1:18787 &
+          PID=$!
+          trap "kill $PID || true" EXIT
+          sleep 1
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18787/)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18787/api/v1/snapshot)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-explicit-analyst-token-0123456789' http://127.0.0.1:18787/api/v1/raw/events)" = "403"
+          curl -fsS -H 'Authorization: Bearer ci-explicit-analyst-token-0123456789' 'http://127.0.0.1:18787/api/v1/export.json?min_severity=high' | grep -q '"export_schema_version":1'
+
+  docker-static-and-build:
+    name: Compose Config, Script Syntax & Image Build (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Compose profiles
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.research.yml config --quiet
+
+      - name: Validate bash smoke & firewall scripts syntax
+        run: bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh
+
+      - name: Build honeypot image with throwaway test secret
+        run: |
+          export DECOY_SSH_PASSWORD="ci-throwaway-eval-password-only"
+          docker build -f honeypot/Dockerfile --secret id=DECOY_SSH_PASSWORD,env=DECOY_SSH_PASSWORD .
+
+      - name: Build comm-agent image (no private ML assets in assets/)
+        run: docker build -f Dockerfile .

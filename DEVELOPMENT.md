@@ -109,7 +109,7 @@ agent_output/storage_status.json
 
 ## 4. Testing
 
-`cargo test` (and `cargo test --no-default-features` for the shell-only build) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling, the intent pipeline, and Compose/Dockerfile security invariants (loopback default binding, dropped capabilities, `read_only`, `tmpfs` mounts, resource limits, and no host mounts on `honeypot`). After any change that affects runtime behaviour, also run this manual smoke test:
+`cargo test` (`cargo test --test eval_suite` for separated offline integration checks, `cargo test --no-default-features` for the shell-only build, and [`scripts/eval-docker-smoke.sh`](scripts/eval-docker-smoke.sh) for Linux container smoke verification — see [`EVALUATION.md`](EVALUATION.md)) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling, the intent pipeline, and Compose/Dockerfile security invariants (loopback default binding, dropped capabilities, `read_only`, `tmpfs` mounts, resource limits, and no host mounts on `honeypot`). After any change that affects runtime behaviour, also run [`scripts/eval-docker-smoke.sh`](scripts/eval-docker-smoke.sh) or this manual smoke test:
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
 2. Confirm SSH is bound only on loopback (`ss -tlnp | grep 2222` shows `127.0.0.1:2222`), then run `ssh deploy@127.0.0.1 -p 2222` and log in with the password from `.env`.
