@@ -51,11 +51,6 @@ trace.log
 *.out
 *.err
 
-# ----------- Raw honeypot / container telemetry --------------
-# Bind-mount output of the comm-agent (clean + ML datasets)
-agent_output/
-# Raw logs if the honeypot ever runs outside Docker
-honeypot/logs/
 
 # ------------------- Generated telemetry ---------------------
 # Intent pipeline JSONL outputs
@@ -63,11 +58,6 @@ intent_output_log.jsonl
 intent_full_output.jsonl
 !/fixtures/**
 
-# ---------------- ML binaries / large assets -----------------
-# Runtime assets copied into the comm-agent image from assets/
-/assets/*
-!/assets/.gitkeep
 
 # ---------------------------- Rust ---------------------------
 /target/
-
