@@ -1,0 +1,24 @@
+[
+  {
+    "date": "2026-12-04",
+    "macrostructure": "Signal Console (Interactive Workbench)",
+    "theme": "custom",
+    "theme_axes": "dark incident room / Newsreader roman + IBM Plex Sans + JetBrains Mono / arctic teal",
+    "enrichment": "custom SVG emblem",
+    "brief": "Interactive multi-view BlackSpider SSH honeypot & MITRE ATT&CK intent console"
+  },
+  {
+    "date": "2026-12-04",
+    "macrostructure": "Signal Console",
+    "theme": "custom",
+    "theme_axes": "dark incident room / forensic serif / arctic teal",
+    "brief": "Clearer dark-mode BlackSpider analyst dashboard"
+  },
+  {
+    "date": "2026-12-04",
+    "macrostructure": "Signal Console",
+    "theme": "custom",
+    "theme_axes": "warm paper / forensic serif / oxidized teal",
+    "brief": "Local-first BlackSpider SSH honeypot analyst dashboard"
+  }
+]

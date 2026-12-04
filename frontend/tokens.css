@@ -1,0 +1,94 @@
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
+/* Hallmark · genre: modern-minimal · macrostructure: Signal Console · nav: N13 Inline CmdK + Side Rail · footer: Ft2 Inline status · theme: custom (Obsidian Telemetry) · contrast: pass (40–41) · honest: pass (46) · chrome: pass (47) · tokens: pass (48) · mobile: pass (34, 49, 50–57) */
+:root {
+  /* Palette — dark incident room anchored on slate-teal (hue 236) + arctic teal accent (hue 182) */
+  --color-paper: oklch(0.138 0.015 236);
+  --color-panel: oklch(0.168 0.017 236);
+  --color-paper-2: oklch(0.202 0.019 236);
+  --color-paper-3: oklch(0.242 0.022 236);
+
+  --color-ink: oklch(0.945 0.010 220);
+  --color-ink-2: oklch(0.845 0.016 225);
+  --color-muted: oklch(0.715 0.024 228);
+  --color-neutral: oklch(0.565 0.022 230);
+
+  --color-rule: oklch(0.285 0.022 234);
+  --color-rule-2: oklch(0.355 0.026 232);
+
+  --color-accent: oklch(0.765 0.125 182);
+  --color-accent-hover: oklch(0.820 0.125 182);
+  --color-accent-ink: oklch(0.135 0.018 236);
+  --color-accent-tint: oklch(0.220 0.042 184);
+  --color-accent-ring: oklch(0.765 0.125 182 / 0.18);
+
+  --color-coral: oklch(0.760 0.150 28);
+  --color-coral-bg: oklch(0.225 0.052 28);
+  --color-coral-rule: oklch(0.460 0.115 28);
+
+  --color-amber: oklch(0.805 0.132 75);
+  --color-amber-bg: oklch(0.228 0.042 75);
+  --color-amber-rule: oklch(0.470 0.095 75);
+
+  --color-lilac: oklch(0.775 0.105 308);
+  --color-lilac-bg: oklch(0.225 0.040 308);
+  --color-lilac-rule: oklch(0.450 0.080 308);
+
+  --color-sage: oklch(0.770 0.120 152);
+  --color-sage-bg: oklch(0.222 0.042 152);
+  --color-sage-rule: oklch(0.440 0.085 152);
+
+  --color-focus: oklch(0.855 0.145 90);
+  --color-scrim: oklch(0.080 0.014 236 / 0.72);
+  --color-shadow: oklch(0.060 0.012 236 / 0.42);
+
+  /* Typography — Newsreader (roman display) + IBM Plex Sans (UI) + JetBrains Mono (telemetry) */
+  --font-display: "Newsreader", Georgia, serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Scale — 4pt spacing & major-third type scale */
+  --space-3xs: 0.125rem;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 2.75rem;
+  --space-3xl: 3.75rem;
+
+  --text-2xs: 0.70rem;
+  --text-xs: 0.77rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.32rem;
+  --text-xl: 1.65rem;
+  --text-2xl: clamp(1.7rem, 2.5vw + 0.5rem, 2.45rem);
+
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.4rem;
+  --radius-md: 0.6rem;
+  --radius-lg: 0.85rem;
+  --radius-pill: 999px;
+
+  --rule-thin: 1px;
+
+  /* Motion — strictly named easings & buckets */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-instant: 100ms;
+  --dur-fast: 150ms;
+  --dur-short: 220ms;
+  --dur-panel: 280ms;
+
+  /* Z-index — named scale */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
