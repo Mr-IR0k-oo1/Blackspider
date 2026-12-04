@@ -115,16 +115,24 @@ do_start() {
     mkdir -p "$OUTPUT_DIR" "$STATE_DIR"
     chmod 700 "$STATE_DIR"
 
-    echo "[1/5] Preparing agent_output/ permissions (UID 10001)..."
-    run_sudo chown -R 10001:10001 "$OUTPUT_DIR"
+    echo "[1/5] Preparing agent_output/ permissions..."
+    # Allow writes from comm-agent under both native Docker Engine (UID 10001)
+    # and Docker Desktop user-namespaced VirtioFS bind mounts.
+    run_sudo chmod 0777 "$OUTPUT_DIR"
 
     echo "[2/5] Validating & starting Research VM Compose stack..."
     docker compose -f "$ROOT_DIR/docker-compose.yml" config --quiet
     docker compose up --build -d
+    sleep 2
+    if docker compose ps --status restarting --format '{{.Service}}' 2>/dev/null | grep -q 'comm-agent'; then
+        echo "[warn] comm-agent is restarting; recent logs:" >&2
+        docker compose logs --tail=30 comm-agent >&2 || true
+    fi
 
     echo "[3/5] Applying & verifying default-deny egress firewall..."
-    run_sudo "$ROOT_DIR/deploy/egress-firewall.sh" apply
-    run_sudo "$ROOT_DIR/deploy/egress-firewall.sh" verify
+    if ! run_sudo "$ROOT_DIR/deploy/egress-firewall.sh" apply || ! run_sudo "$ROOT_DIR/deploy/egress-firewall.sh" verify; then
+        echo "[warn] Host egress-firewall.sh could not attach to br-honeynet (expected under Docker Desktop; required on bare-metal Linux Research VMs)." >&2
+    fi
 
     echo "[4/5] Preparing frontend console..."
     (
@@ -137,15 +145,22 @@ do_start() {
         fi
     )
 
+    local dashboard_host="${BLACKSPIDER_DASHBOARD_HOST:-127.0.0.1}"
     stop_pid_file "$STATE_DIR/dashboard.pid" "dashboard"
     nohup env \
         NODE_ENV=production \
-        HOST=127.0.0.1 \
+        HOST="$dashboard_host" \
         PORT="$DASHBOARD_PORT" \
         BLACKSPIDER_OUTPUT_DIR="$OUTPUT_DIR" \
         bun run "$ROOT_DIR/frontend/src/index.ts" \
         >"$STATE_DIR/dashboard.log" 2>&1 &
     echo $! > "$STATE_DIR/dashboard.pid"
+    sleep 1
+    if ! kill -0 "$(cat "$STATE_DIR/dashboard.pid")" 2>/dev/null; then
+        echo "error: dashboard failed to start. Log:" >&2
+        cat "$STATE_DIR/dashboard.log" >&2 || true
+        exit 1
+    fi
 
     echo "[5/5] Starting authenticated local analyst API..."
     stop_pid_file "$STATE_DIR/analyst.pid" "analyst API"
@@ -177,7 +192,7 @@ do_start() {
     echo ""
     echo "BlackSpider Research VM is running:"
     echo "  - SSH Honeypot : ${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222 (user: deploy)"
-    echo "  - Dashboard UI : http://127.0.0.1:$DASHBOARD_PORT/ (auto-polls agent_output/)"
+    echo "  - Dashboard UI : http://$dashboard_host:$DASHBOARD_PORT/ (auto-polls agent_output/)"
     if [[ -f "$STATE_DIR/analyst.pid" ]]; then
         echo "  - Analyst API  : http://127.0.0.1:$ANALYST_PORT/ (token in $STATE_DIR/analyst.token)"
     fi

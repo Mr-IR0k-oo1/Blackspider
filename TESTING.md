@@ -41,19 +41,17 @@ cargo test --locked --test eval_suite -- --ignored
 
 ## 3. Compose & script configuration checks
 
-The default profile must bind SSH only to loopback. The research profile is for
-an isolated VM only and must not be combined with the default Compose file.
+The single Research VM profile (`docker-compose.yml`) is for an isolated VM and should always be paired with `deploy/egress-firewall.sh` on bare-metal Linux VMs.
 
 ```bash
 docker compose -f docker-compose.yml config --quiet
-docker compose -f docker-compose.research.yml config --quiet
-bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh
+bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh scripts/start-blackspider.sh
 ```
 
-Expected default listener after starting the normal stack:
+Expected default listener after starting the Research VM stack:
 
 ```text
-127.0.0.1:2222 -> container port 22
+0.0.0.0:2222 -> container port 22   (or $BLACKSPIDER_RESEARCH_BIND_IP:2222)
 ```
 
 ## 4. Frontend test & build
@@ -74,8 +72,7 @@ cargo test --locked && \
 cargo test --locked --no-default-features && \
 cargo clippy --locked --all-targets -- -D warnings && \
 docker compose -f docker-compose.yml config --quiet && \
-docker compose -f docker-compose.research.yml config --quiet && \
-bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh && \
+bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh scripts/start-blackspider.sh && \
 (cd frontend && ([ -d node_modules ] || bun install --frozen-lockfile) && bun test && bun run build)
 ```
 
@@ -104,8 +101,7 @@ sudo -v && ./scripts/eval-docker-smoke.sh --keep
 ## Completion criteria
 
 - All Rust tests and Clippy pass.
-- Both Compose configurations and shell scripts validate.
-- The frontend build passes.
+- The Research VM Compose configuration and shell scripts validate.
+- The frontend tests and build pass.
 - The Linux smoke script passes without weakening egress controls.
-- The default service is never exposed beyond `127.0.0.1`.
 

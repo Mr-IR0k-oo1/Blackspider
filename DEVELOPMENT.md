@@ -8,7 +8,7 @@ This is the developer guide: local setup, development workflow, testing and secu
 
 BlackSpider is a two-container system built from one Cargo crate at the repo root.
 
-- **`honeypot`** (`honeypot/Dockerfile`) is an SSH server bound to `127.0.0.1:2222` in the default [`docker-compose.yml`](docker-compose.yml) profile (or `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222` in [`docker-compose.research.yml`](docker-compose.research.yml) for isolated-VM research deployments). Its login shell, the `fake-shell` binary (`src/shell.rs`), records commands and writes `strace` syscall traces to a shared volume.
+- **`honeypot`** (`honeypot/Dockerfile`) is an SSH server bound to `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222` in the single Research VM [`docker-compose.yml`](docker-compose.yml) profile. Its login shell, the `fake-shell` binary (`src/shell.rs`), records commands and writes `strace` syscall traces to a shared volume.
 - **`comm-agent`** (`Dockerfile`) runs `blackspider run`, which starts two workers:
   - `cleaner` tails those logs and writes clean command and syscall datasets.
   - `intent` runs the intent pipeline: embedding → tactic classifier → transition model → MITRE ATT&CK mapping.
@@ -47,18 +47,16 @@ Without them, the honeypot and the cleaner still run, but the intent worker stop
 
 ### Step 3 — Build and run
 
-Default local profile (loopback `127.0.0.1:2222` only):
+Isolated Research VM stack (with outbound egress blocked at the host/VM firewall via `deploy/egress-firewall.sh`):
 
 ```bash
+./scripts/start-blackspider.sh
+# or manually:
 docker compose up --build -d
 docker ps          # expect: honeypot, comm-agent
 ```
 
-Isolated-VM research profile (only in a dedicated VM with outbound egress blocked at the host/VM firewall; never combine `-f docker-compose.yml -f docker-compose.research.yml`):
-
-```bash
-docker compose -f docker-compose.research.yml up --build -d
-```
+For local-only testing, set `BLACKSPIDER_RESEARCH_BIND_IP=127.0.0.1`.
 
 ---
 
@@ -102,7 +100,7 @@ agent_output/storage_status.json
 ### Conventions
 
 - **No model binaries, telemetry, or logs are committed.** Anything matching `.gitignore` stays out of `git add`; check with `git status`.
-- `docker-compose.yml` (default local profile) and `docker-compose.research.yml` (isolated-VM research profile) must stay aligned on hardening, volumes, networks, and limits; `src/config.rs` tests enforce parity.
+- `docker-compose.yml` is the single Research VM honeypot profile; `src/config.rs` tests enforce hardening, volumes, networks, and resource limits.
 - Workflow for a change: edit the source, run `cargo test`, rebuild, rerun the smoke test (Section 4), commit.
 
 ---
@@ -112,7 +110,7 @@ agent_output/storage_status.json
 `cargo test` (`cargo test --test eval_suite` for separated offline integration checks, `cargo test --no-default-features` for the shell-only build, and [`scripts/eval-docker-smoke.sh`](scripts/eval-docker-smoke.sh) for Linux container smoke verification — see [`EVALUATION.md`](EVALUATION.md)) covers the fake shell, cleaner, tailer, MITRE loader, transition model, classifier math, pooling, the intent pipeline, and Compose/Dockerfile security invariants (loopback default binding, dropped capabilities, `read_only`, `tmpfs` mounts, resource limits, and no host mounts on `honeypot`). After any change that affects runtime behaviour, also run [`scripts/eval-docker-smoke.sh`](scripts/eval-docker-smoke.sh) or this manual smoke test:
 
 1. Start clean: `docker compose down -v && docker compose up --build -d`.
-2. Confirm SSH is bound only on loopback (`ss -tlnp | grep 2222` shows `127.0.0.1:2222`), then run `ssh deploy@127.0.0.1 -p 2222` and log in with the password from `.env`.
+2. Run `ssh -o PubkeyAuthentication=no deploy@127.0.0.1 -p 2222` (or `deploy@<vm-ip>`) and log in with the password from `.env`.
 3. **Pre-execution & lifecycle test**: Run `sleep 4` in SSH while tailing `agent_output/clean_events.jsonl` and `agent_output/command_telemetry.jsonl` in another terminal. Confirm `sleep 4` appears in `clean_events.jsonl` (with a `command_id`) *before* `sleep 4` finishes, and `command_telemetry.jsonl` gains the matching `command_id` record with `start_ts`, `end_ts`, `duration_ms >= 4000`, `exit_code: 0`, `trace_status: "captured"`, and `trace_ref: "clean_syscalls.jsonl#<command_id>"` after it completes.
 4. **Mix, persona separation, decoding, & builtins**: Run `whoami`, `id`, `cat NOTES.txt`, `netstat -an`, `ps aux`, `systemctl status northstar-api`, `cat /etc/passwd | head`, `dW5hbWU=`, `false`, and `bash` -> `id` -> `exit`. Verify:
    - `agent_output/clean_commands.log` holds decoded commands (`dW5hbWU=` -> `uname`), one per line.
@@ -144,7 +142,7 @@ The honeypot **executes attacker commands for real** (`fake-shell` runs `/bin/ba
 
 Mandatory guardrails:
 
-- **Keep local development bound to `127.0.0.1` (`docker-compose.yml`).** Only use [`docker-compose.research.yml`](docker-compose.research.yml) inside an isolated VM with [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) applied (`sudo ./deploy/egress-firewall.sh apply`). Never expose either profile on a personal or production network.
+- **Deploy only inside an isolated Research VM** with [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) applied (`sudo ./deploy/egress-firewall.sh apply`). Never expose the honeypot on a personal or production network.
 - Set `DECOY_SSH_PASSWORD` to a value used nowhere else. Anyone who can reach the SSH port is meant to guess it.
 - Don't push the honeypot image to a registry: it holds the decoy's password hash.
 - Inside `fake-shell`, run the real bash only as `/bin/bash` (`REAL_BASH`). Plain `bash` resolves to `fake-shell` itself and would recurse.

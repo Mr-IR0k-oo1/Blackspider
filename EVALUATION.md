@@ -9,13 +9,13 @@ This document defines BlackSpider's separated, reproducible verification suites 
 | **Unit tests** | Individual module invariants (`auth`, `cleaner`, `network`, `detect`, `analyst`, `storage`, `integrity`, `tail`, `persona`, `shell`, `config`) | Stable Rust toolchain (`clippy` for linting); works offline; **no private ML assets required** | `cargo test --locked --lib --bins` & `cargo test --locked --no-default-features --lib --bins` |
 | **Integration evaluation** | Cross-module end-to-end validation in [`tests/eval_suite.rs`](tests/eval_suite.rs) + offline detection benchmark + analyst CLI HTTP checks | Stable Rust toolchain; **no Docker daemon or private ML assets required** | `cargo test --locked --test eval_suite` & `cargo run --locked --bin blackspider -- eval-detections` |
 | **Private ML assets (optional)** | Real `IntentService` MiniLM embedding + linear classifier + transition matrix check | User-supplied files under `assets/` (`models/minilm/`, `trained_models/classifier.json`, `data/transition_matrix.json`, `data/enterprise-attack.json`) | `cargo test --locked --test eval_suite -- --ignored` |
-| **Linux Docker & firewall smoke** | Real container image build, `127.0.0.1:2222` socket bind, `iptables`/`DOCKER-USER` default-deny egress, `/dev/log` syslog auth capture, `strace` capture, permission modes, & integrity verification | **Linux host / isolated VM** with Docker Engine, Compose v2, `iptables`, `ip6tables`, `ss`, `ssh`, `curl`, `python3`, and root/`sudo`; throwaway `DECOY_SSH_PASSWORD` | `./scripts/eval-docker-smoke.sh` |
+| **Linux Docker & firewall smoke** | Real container image build, `BLACKSPIDER_RESEARCH_BIND_IP=127.0.0.1` smoke bind, `iptables`/`DOCKER-USER` default-deny egress, `/dev/log` syslog auth capture, `strace` capture, permission modes, & integrity verification | **Linux host / isolated VM** with Docker Engine, Compose v2, `iptables`, `ip6tables`, `ss`, `ssh`, `curl`, `python3`, and root/`sudo`; throwaway `DECOY_SSH_PASSWORD` | `./scripts/eval-docker-smoke.sh` |
 
 ## 2. Coverage matrix (`tests/eval_suite.rs`)
 
 | Control / Behavior | Integration Test | Source / Fixture Evidence |
 |---|---|---|
-| Docker hardening & localhost-only bind | `eval_docker_hardening_and_localhost_default_binding` | `docker-compose.yml`, `docker-compose.research.yml`, `honeypot/Dockerfile`, `Dockerfile` |
+| Docker hardening & Research VM bind | `eval_docker_hardening_and_research_vm_binding` | `docker-compose.yml`, `honeypot/Dockerfile`, `Dockerfile` |
 | Denied outbound network & DNS telemetry | `eval_denied_outbound_network_and_dns_telemetry` | `deploy/egress-firewall.sh`, `TraceNetworkCorrelator`, `parse_firewall_log_line` |
 | Authentication capture & session correlation | `eval_auth_capture_and_session_correlation` | `parse_sshd_syslog_with_ts`, `AuthCorrelator` |
 | Command / process / syscall correlation | `eval_command_process_syscall_and_interleaved_correlation` | `Shell`, `CommandCorrelator`, `clean_event`, `TraceEnvelope` |
@@ -41,8 +41,7 @@ cargo run --locked --bin blackspider -- eval-detections
 
 # Job 3: Linux container & script validation
 docker compose -f docker-compose.yml config --quiet
-docker compose -f docker-compose.research.yml config --quiet
-bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh
+bash -n deploy/egress-firewall.sh scripts/eval-docker-smoke.sh scripts/start-blackspider.sh
 ```
 
 ## 4. Known & unresolved platform limitations

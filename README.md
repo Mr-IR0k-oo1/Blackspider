@@ -51,7 +51,11 @@ Embeddings run in-process with [candle](https://github.com/huggingface/candle) a
 
 Prerequisites: Docker 20+ with Compose v2, on a Linux host or VM (recommended).
 
-By default, [`docker-compose.yml`](docker-compose.yml) binds SSH **only to `127.0.0.1:2222`** (loopback only, never LAN or public interfaces). For remote capture inside a dedicated, firewall-isolated VM, see [Deployment profiles and hardening](#deployment-profiles-and-hardening).
+BlackSpider runs a **single isolated Research VM honeypot** stack ([`docker-compose.yml`](docker-compose.yml)), binding SSH to `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222` with [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) default-deny outbound containment. To start everything (containers, firewall, live-polling black-and-white dashboard, and authenticated analyst API):
+
+```bash
+./scripts/start-blackspider.sh
+```
 
 1. Put the model assets in `assets/` (see [Assets](#assets)).
 2. Choose the decoy's SSH password and start the stack. The image build fails without a password.
@@ -365,10 +369,9 @@ BlackSpider ships two explicit Compose files so local development is never publi
 
 | Profile | File | SSH Bind | Intended Use |
 |---|---|---|---|
-| **Local (default)** | `docker-compose.yml` | `127.0.0.1:2222:22` | Local testing on loopback only (`docker compose up --build -d`) |
-| **Research (isolated VM)** | `docker-compose.research.yml` | `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222:22` | Dedicated, egress-firewalled lab VM (`docker compose -f docker-compose.research.yml up --build -d`) |
+| **Research VM (single stack)** | `docker-compose.yml` | `${BLACKSPIDER_RESEARCH_BIND_IP:-0.0.0.0}:2222:22` | Dedicated, egress-firewalled lab VM (`./scripts/start-blackspider.sh` or `docker compose up --build -d`) |
 
-> Do **not** combine `-f docker-compose.yml -f docker-compose.research.yml`: Compose appends `ports` lists across files, which collides on port `2222`. Run `-f docker-compose.research.yml` standalone, optionally setting `BLACKSPIDER_RESEARCH_BIND_IP` to a specific VM interface IP.
+> Optionally set `BLACKSPIDER_RESEARCH_BIND_IP` to a specific VM interface IP (or `127.0.0.1` for local testing). Always run [`deploy/egress-firewall.sh`](deploy/egress-firewall.sh) on bare-metal Linux VMs.
 
 ### Container controls applied in both profiles
 
@@ -483,7 +486,7 @@ Preserve `agent_output/`, `honeypot_logs`, and `journalctl -k` logs for forensic
 ### What this hardening does and does not protect against
 
 **Protects against:**
-- Accidental LAN or internet SSH exposure during local development (`127.0.0.1:2222` default).
+- Accidental LAN or internet SSH exposure without host egress controls (`deploy/egress-firewall.sh`).
 - Outbound internet, LAN/RFC1918, cloud metadata, Docker bridge (`br-honeynet` ICC / host `172.30.99.1`), IPv6, and `127.0.0.11` DNS exfiltration **when both Compose config and host firewall rules (`deploy/egress-firewall.sh apply`) are active**.
 - Setuid/file-capability privilege escalation inside containers (`no-new-privileges:true`), raw packet crafting/sniffing (`NET_RAW` dropped), and device node creation (`MKNOD` dropped).
 - Persistent SSH key backdoors across container restarts (`PubkeyAuthentication no` + ephemeral `/home/deploy` `tmpfs`) and SSH port/agent/X11/tunnel forwarding.
