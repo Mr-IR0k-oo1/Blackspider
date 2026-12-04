@@ -1,0 +1,6 @@
+{
+  "_comment": "run-20261205 override, deep-merged over benchmarks/config/default.json via BS_BENCH_CONFIG. Only backlog sizes changed (adds the requested 100/500/1000/5000 workload sizes).",
+  "repetitions": 3,
+  "warmup_runs": 1,
+  "pipeline": {"backlog": {"sizes": [100, 500, 1000, 5000, 10000, 50000]}}
+}

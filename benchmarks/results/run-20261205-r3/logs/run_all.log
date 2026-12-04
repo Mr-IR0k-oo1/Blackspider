@@ -1,0 +1,57 @@
+[step] build start 2026-12-04T21:45:01Z
+
+real	2m16.154s
+user	5m37.392s
+sys	0m6.636s
+[step] build exit=0 end 2026-12-04T21:47:17Z
+[step] environment start 2026-12-04T21:47:17Z
+[step] environment exit=0 end 2026-12-04T21:47:18Z
+[step] test_default start 2026-12-04T21:47:18Z
+
+real	0m29.288s
+user	0m40.018s
+sys	0m8.433s
+[step] test_default exit=0 end 2026-12-04T21:47:47Z
+[step] test_no_default start 2026-12-04T21:47:47Z
+
+real	0m13.451s
+user	0m6.013s
+sys	0m1.906s
+[step] test_no_default exit=0 end 2026-12-04T21:48:00Z
+[step] test_ml_ignored start 2026-12-04T21:48:00Z
+
+real	0m2.647s
+user	0m2.220s
+sys	0m0.245s
+[step] test_ml_ignored exit=0 end 2026-12-04T21:48:03Z
+[step] eval_detections start 2026-12-04T21:48:03Z
+[step] eval_detections exit=0 end 2026-12-04T21:48:03Z
+[step] pipeline_warmup start 2026-12-04T21:48:03Z
+[step] pipeline_warmup exit=0 end 2026-12-04T21:48:09Z
+[step] pipeline_null_harness start 2026-12-04T21:48:09Z
+[step] pipeline_null_harness exit=0 end 2026-12-04T21:48:40Z
+[step] pipeline_backlog start 2026-12-04T21:48:40Z
+[step] pipeline_backlog exit=0 end 2026-12-04T21:50:04Z
+[step] pipeline_trace_size start 2026-12-04T21:50:04Z
+[step] pipeline_trace_size exit=0 end 2026-12-04T21:51:18Z
+[step] pipeline_scaling start 2026-12-04T21:51:18Z
+[step] pipeline_scaling exit=0 end 2026-12-04T21:57:47Z
+[step] pipeline_rate_sweep start 2026-12-04T21:57:47Z
+[step] pipeline_rate_sweep exit=0 end 2026-12-04T22:06:26Z
+[step] pipeline_auth_flood start 2026-12-04T22:06:26Z
+[step] pipeline_auth_flood exit=0 end 2026-12-04T22:09:52Z
+[step] pipeline_sustained start 2026-12-04T22:09:52Z
+[step] pipeline_sustained exit=0 end 2026-12-04T22:20:02Z
+[step] move_pipeline_raw start 2026-12-04T22:20:02Z
+[step] move_pipeline_raw exit=0 end 2026-12-04T22:20:02Z
+[step] reliability_detection start 2026-12-04T22:20:02Z
+[step] reliability_detection exit=0 end 2026-12-04T22:23:22Z
+[step] trace_drain16 start 2026-12-04T22:23:22Z
+[step] trace_drain16 exit=0 end 2026-12-04T22:23:29Z
+[step] aggregate start 2026-12-04T22:23:29Z
+[step] aggregate exit=0 end 2026-12-04T22:23:34Z
+[step] followup_checks start 2026-12-04T22:23:34Z
+[step] followup_checks exit=0 end 2026-12-04T22:26:17Z
+[step] batch_probe start 2026-12-04T22:26:17Z
+[step] batch_probe exit=0 end 2026-12-04T22:27:41Z
+DONE

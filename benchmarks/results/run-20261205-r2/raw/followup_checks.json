@@ -1,0 +1,96 @@
+{
+  "trace_rotation_160": {
+    "commands": 4994,
+    "distinct_ids_across_all_clean_syscalls_files": 4994,
+    "all_delivered": true,
+    "drain_s_from_ready_1s_poll_granularity": 13.397101427000052,
+    "clean_syscalls_files": [
+      [
+        "clean_syscalls.0001796418017070-0042.jsonl",
+        20935789
+      ],
+      [
+        "clean_syscalls.0001796418020879-0080.jsonl",
+        20931673
+      ],
+      [
+        "clean_syscalls.0001796418024690-0118.jsonl",
+        20928883
+      ],
+      [
+        "clean_syscalls.jsonl",
+        4424921
+      ]
+    ],
+    "scratch": "/home/oreo/Projects/Blackspider/benchmarks/.scratch/rotchk160-94877-4537473059545"
+  },
+  "trace_rotation_1600": {
+    "commands": 4994,
+    "distinct_ids_across_all_clean_syscalls_files": 806,
+    "all_delivered": false,
+    "drain_s_from_ready_1s_poll_granularity": null,
+    "clean_syscalls_files": [
+      [
+        "clean_syscalls.0001796418140335-0895.jsonl",
+        20527490
+      ],
+      [
+        "clean_syscalls.0001796418144171-0934.jsonl",
+        20549388
+      ],
+      [
+        "clean_syscalls.0001796418148156-0973.jsonl",
+        20543988
+      ],
+      [
+        "clean_syscalls.0001796418152006-1012.jsonl",
+        20547486
+      ],
+      [
+        "clean_syscalls.0001796418155864-1051.jsonl",
+        20541586
+      ],
+      [
+        "clean_syscalls.jsonl",
+        8228436
+      ]
+    ],
+    "scratch": "/home/oreo/Projects/Blackspider/benchmarks/.scratch/rotchk1600-94877-4552130687300"
+  },
+  "unexpected_clean_events_missing_fields": {
+    "count": 40,
+    "by_kind": {
+      "None": 20,
+      "bad-command_schema_v2": 20
+    },
+    "sample_keys": [
+      "cmd",
+      "cwd",
+      "session",
+      "src_ip",
+      "ts"
+    ],
+    "sample_cmd_len": [
+      33,
+      33,
+      33
+    ]
+  },
+  "unexpected_clean_events_oversized_line": {
+    "count": 1,
+    "by_kind": {
+      "big-cmd-0": 1
+    },
+    "sample_keys": [
+      "cmd",
+      "command_id",
+      "cwd",
+      "session",
+      "src_ip",
+      "ts"
+    ],
+    "sample_cmd_len": [
+      3000005
+    ]
+  }
+}

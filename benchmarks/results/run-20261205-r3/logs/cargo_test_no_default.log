@@ -1,0 +1,143 @@
+   Compiling blackspider v0.1.0 (/home/oreo/Projects/Blackspider)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.80s
+     Running unittests src/lib.rs (target/debug/deps/blackspider-83daeab436dee8be)
+
+running 102 tests
+test auth::tests::correlates_auth_success_disconnect_and_shell_session_id_in_either_order ... ok
+test auth::tests::auth_event_schema_serializes_stable_versioned_json ... ok
+test classifier::tests::ovr_normalises_sigmoids ... ok
+test classifier::tests::multinomial_is_softmax ... ok
+test classifier::tests::binary_uses_single_row ... ok
+test cleaner::tests::cleans_command_events ... ok
+test cleaner::tests::command_correlator_associates_interleaved_sessions_strictly_by_command_id ... ok
+test auth::tests::parses_failed_logins_and_resists_username_spoofing ... ok
+test auth::tests::parses_successful_password_and_publickey_logins ... ok
+test cleaner::tests::extracts_ipv4_connect_attempts ... ok
+test cleaner::tests::extracts_ipv6_and_udp_sendto_attempts ... ok
+test cleaner::tests::command_correlator_does_not_mis_associate_mismatched_session ... ok
+test cleaner::tests::leaves_plain_commands_alone ... ok
+test cleaner::tests::decodes_base64 ... ok
+test cleaner::tests::keeps_the_typed_form_when_decoding ... ok
+test auth::tests::parses_policy_rejections_and_disconnects ... ok
+test cleaner::tests::matches_reference_outputs ... ok
+test auth::tests::handles_malformed_non_sshd_and_partial_inputs_without_failing ... ok
+test classifier::tests::rejects_bad_shapes_and_dims ... ok
+test cleaner::tests::decodes_hex ... ok
+test cleaner::tests::ignores_local_unix_or_non_network_syscalls ... ok
+test cleaner::tests::rejects_non_printable_decodes ... ok
+test cleaner::tests::rejects_invalid_trace_envelopes ... ok
+test cleaner::tests::rejects_unpadded_base64 ... ok
+test config::tests::containers_use_the_default_log_dir ... ok
+test config::tests::default_log_dir_does_not_reveal_the_honeypot ... ok
+test cleaner::tests::skips_non_commands ... ok
+test config::tests::honeypot_dockerignore_includes_persona_assets ... ok
+test config::tests::egress_firewall_script_enforces_bridge_containment_and_emergency_stop ... ok
+test config::tests::retention_config_uses_safe_defaults_overrides_and_fallbacks ... ok
+test config::tests::research_compose_uses_explicit_non_loopback_binding ... ok
+test config::tests::persona_staging_adds_no_packages_privileges_or_login_users ... ok
+test config::tests::network_telemetry_oracle_isolation_invariants_hold ... ok
+test config::tests::dockerfiles_enforce_expected_users_and_sshd_hardening ... ok
+test events::tests::legacy_event_without_schema_version_or_command_id_still_deserializes ... ok
+test events::tests::command_event_json_shape ... ok
+test events::tests::session_events_round_trip_without_source ... ok
+test events::tests::parses_ssh_connection ... ok
+test config::tests::compose_profiles_enforce_hardening_and_isolation ... ok
+test integrity::tests::sha256_matches_nist_fips_180_4_vectors ... ok
+test mitre::tests::lists_techniques_for_a_tactic ... ok
+test mitre::tests::extracts_tactics_and_linux_techniques ... ok
+test integrity::tests::ledger_recovers_sequence_from_manifest_after_stale_state_crash ... ok
+test mitre::tests::maps_techniques_to_tactics_without_duplicates ... ok
+test events::tests::session_ids_are_distinct_over_time ... ok
+test mitre::tests::rejects_non_bundles ... ok
+test network::tests::decodes_octal_strace_dns_and_sinkhole_servfail_reply ... ok
+test integrity::tests::verifies_chained_batches_and_detects_tampering ... ok
+test network::tests::correlates_process_unix_ts_unfinished_connect_and_url_host ... ok
+test network::tests::decodes_glibc_udp_connect_sendmmsg_dns_queries_and_poll_timeout ... ok
+test network::tests::encrypted_dns_tls_payload_does_not_forge_dns_query_or_file_host ... ok
+test network::tests::parses_host_firewall_drop_logs_and_ignores_unrelated_kernel_lines ... ok
+test persona::tests::persona_never_intercepts_compound_mutating_or_direct_path_commands ... ok
+test network::tests::resolves_nonblocking_einprogress_via_getsockopt_and_captures_raw_denial ... ok
+test persona::tests::persona_simulation_matches_web_server_and_is_deterministic ... ok
+test session::tests::tracks_progression_per_session ... ok
+test shell::tests::commands_run_in_the_real_bash ... ok
+test shell::tests::caps_large_traces ... ok
+test shell::tests::concurrent_sessions_keep_distinct_ids_and_non_mixed_traces ... ok
+test shell::tests::detects_a_tracer ... ok
+test detect::tests::avoids_specific_technique_attribution_when_evidence_is_ambiguous ... ok
+test shell::tests::eof_ends_the_session_cleanly ... ok
+test shell::tests::exec_of_a_bare_shell_logs_what_is_typed_in_it ... ok
+test detect::tests::dns_query_on_stub_and_unix_ts_trace_corroborate_c2_detection ... ok
+test shell::tests::launches_like_bash ... ok
+test shell::tests::exec_mode_runs_one_command ... ok
+test shell::tests::log_dir_check ... ok
+test persona::tests::anti_fingerprinting_checks_reject_honeypot_tells_and_real_credentials ... ok
+test detect::tests::all_rule_catalog_tactics_and_techniques_exist_in_pinned_mitre_bundle ... ok
+test detect::tests::handles_malformed_or_missing_fields_without_false_attribution ... ok
+test shell::tests::leaving_a_nested_shell_restores_the_directory ... ok
+test shell::tests::interactive_session_logs_events_and_keeps_cwd ... ok
+test shell::tests::prompt_matches_bash ... ok
+test shell::tests::recognises_only_plain_builtins ... ok
+test shell::tests::pre_execution_logging_fails_closed_before_running_command ... ok
+test shell::tests::refuses_symlinks_when_appending_or_reading_traces ... ok
+test shell::tests::shells_with_a_script_or_command_still_run_for_real ... ok
+test shell::tests::nested_shells_show_their_own_prompt ... ok
+test shell::tests::runner_failure_and_strace_unavailable_preserve_command_end_lifecycle ... ok
+test shell::tests::trace_files_are_unique ... ok
+test shell::tests::no_prompts_without_a_terminal ... ok
+test shell::tests::resolves_cd_targets ... ok
+test shell::tests::simulated_persona_commands_do_not_invoke_runner_and_emit_distinct_telemetry ... ok
+test mitre::tests::pinned_mitre_bundle_verifies_sha256_and_loads_cleanly ... ok
+test storage::tests::halt_writes_policy_flags_writes_halted_without_deleting_active_data ... ok
+test storage::tests::atomic_write_replaces_content_and_refuses_symlinks ... ok
+test shell::tests::trace_persistence_failure_marks_command_end_failed_visibly ... ok
+test shell::tests::telemetry_failures_do_not_leak_internals_via_shell_output_oracle ... ok
+test tail::tests::reads_only_new_complete_lines ... ok
+test tail::tests::missing_file_yields_nothing ... ok
+test tail::tests::restarts_and_flags_after_truncation ... ok
+test tail::tests::drains_rotated_archive_and_continues_on_new_active_file_even_when_new_exceeds_old_offset ... ok
+test transition::tests::returns_top_k_sorted_with_stable_ties ... ok
+test tail::tests::resumes_from_committed_offset ... ok
+test storage::tests::rotates_oversized_file_and_enforces_count_and_budget ... ok
+test transition::tests::unknown_or_empty_rows_yield_nothing ... ok
+test tail::tests::uncommitted_lines_are_replayed ... ok
+test tail::tests::migrates_legacy_integer_offset_state_and_recovers_from_corrupt_state ... ok
+test shell::tests::build_trace_envelopes_chunks_large_traces_deterministically ... ok
+test shell::tests::nested_shell_commands_are_logged_one_by_one ... ok
+test detect::tests::calibrated_confidence_increases_with_corroborating_trace_and_network_evidence ... ok
+test detect::tests::evaluation_corpus_achieves_high_precision_recall_and_zero_false_positives ... ok
+
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src/bin/auth_logger.rs (target/debug/deps/auth_logger-e94c71f5d675e974)
+
+running 1 test
+test tests::raw_storage_management_rotates_and_writes_status_atomically ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/fake_shell.rs (target/debug/deps/fake_shell-30aa9e94b6a18828)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/eval_suite.rs (target/debug/deps/eval_suite-bcb684f8925134dc)
+
+running 8 tests
+test eval_auth_capture_and_session_correlation ... ok
+test eval_docker_hardening_and_research_vm_binding ... ok
+test eval_denied_outbound_network_and_dns_telemetry ... ok
+test eval_malformed_and_partial_log_recovery ... ok
+test eval_command_process_syscall_and_interleaved_correlation ... ok
+test eval_log_rotation_retention_integrity_and_restart ... ok
+test eval_benign_admin_false_positives ... ok
+test eval_detection_rules_pinned_attack_and_traceability ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+   Doc-tests blackspider
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,48 @@
+# Exact commands executed for run-20261205-r3 (cwd = repo root unless a cd is shown)
+$ time cargo build --release --locked --offline --bins > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/cargo_build_release.log' 2>&1
+#   -> exit=0
+$ cd benchmarks && /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m collectors.environment > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/environment.json'
+#   -> exit=0
+$ time cargo test --locked --offline > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/cargo_test_default.log' 2>&1
+#   -> exit=0
+$ time cargo test --locked --offline --no-default-features > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/cargo_test_no_default.log' 2>&1
+#   -> exit=0
+$ time cargo test --locked --offline --test eval_suite -- --ignored > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/cargo_test_eval_suite_ignored_ml.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/eval_detections_timing.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw' 10 > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/eval_detections.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/warmup_backlog.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp backlog > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline_warmup.log' 2>&1 && mkdir -p '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/warmup' && mv results/raw/pipeline/backlog.* '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/warmup/'
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp null_harness >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp backlog >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp trace_size >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp scaling >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp rate_sweep >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp auth_flood >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/run.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp sustained >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/pipeline.log' 2>&1
+#   -> exit=0
+$ mv results/raw/pipeline '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/pipeline'
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/reliability_detection.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw' 3 > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/reliability_detection.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/trace_drain16.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw' > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/trace_drain.log' 2>&1
+#   -> exit=0
+$ /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/aggregate.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3' > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/aggregate.log' 2>&1 && mv '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/benchmark-results.json' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/aggregate_intermediate.json'
+#   -> exit=0
+$ BS_BENCH_KEEP_SCRATCH=1 BS_BENCH_SCRATCH='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/followup/scratch' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/followup_checks.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw' > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/followup_checks.log' 2>&1; rc=$?; find '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/followup/scratch' -type f ! -name 'integrity_manifest.jsonl' ! -name 'cleaner.*.log' ! -name 'storage_status.json' -delete; exit $rc
+#   -> exit=0
+$ BS_BENCH_KEEP_SCRATCH=1 BS_BENCH_SCRATCH='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/batch_probe/scratch' BS_BENCH_CONFIG='/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/config/batch_probe.json' /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python -m runners.pipeline --exp backlog,rate_sweep > '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/batch_probe.log' 2>&1 && mv results/raw/pipeline/* '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/batch_probe/' && rmdir results/raw/pipeline && /home/oreo/Projects/Blackspider/benchmarks/.venv/bin/python '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/drivers/batch_sizes.py' '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/raw/batch_probe' >> '/home/oreo/Projects/Blackspider/benchmarks/results/run-20261205-r3/logs/batch_probe.log' 2>&1
+#   -> exit=0
+$ (cd benchmarks && BS_BENCH_CONFIG=results/run-20261205-r3/config/recheck_backlog.json .venv/bin/python -m runners.pipeline --exp backlog) > logs/recheck_backlog.log; mv results/raw/pipeline -> raw/recheck_backlog
+#   -> exit=0
+$ A/B: old binary 81085af (git archive build in scratch, harness copy) vs new cf4c626, backlog 5000/50000 x3, interleaved old,new,old,new
+#   -> done
+$ A/B repeated with BS_BENCH_SCRATCH=/home/oreo/Projects/Blackspider/benchmarks/.scratch for BOTH binaries (first A/B was confounded: old harness copy wrote scratch to tmpfs /tmp); results in raw/ab_check/*.csv
+#   -> done
+$ (cd benchmarks/results/run-20261205-r3 && <scratch>/pdfvenv/bin/python drivers/build_pdf_brief.py)   # -> benchmark-results-brief.pdf (3 pages)

@@ -1,0 +1,25 @@
+[03:50:04] warmup r0: clean 500/500 dup=500 unexp=0 | tel 500/500 dup=500 | auth 10/10 dup=10 | crashed=False integrity=True stderr_lines=0
+[03:50:07] empty_input r0: clean 0/0 dup=0 unexp=0 | tel 0/0 dup=0 | auth 0/0 dup=0 | crashed=False integrity=False stderr_lines=0
+[03:50:09] malformed_lines r0: clean 996/996 dup=0 unexp=0 | tel 996/996 dup=0 | auth 20/20 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:10] missing_fields r0: clean 497/497 dup=0 unexp=20 | tel 497/497 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:12] duplicate_lines r0: clean 497/497 dup=497 unexp=0 | tel 497/497 dup=497 | auth 10/10 dup=10 | crashed=False integrity=True stderr_lines=0
+[03:50:14] oversized_line r0: clean 497/497 dup=0 unexp=1 | tel 497/497 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:50:18] partial_line r0: clean 201/201 dup=0 unexp=0 | tel 201/201 dup=0 | auth 5/5 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:50:25] restart r0: after 3 SIGKILLs progress=[7027, 7027, 14089] final tel 19998/19998 dup clean=7052 tel=7027 auth=0 integrity=True
+[03:50:28] empty_input r1: clean 0/0 dup=0 unexp=0 | tel 0/0 dup=0 | auth 0/0 dup=0 | crashed=False integrity=False stderr_lines=0
+[03:50:30] malformed_lines r1: clean 997/997 dup=0 unexp=0 | tel 997/997 dup=0 | auth 20/20 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:32] missing_fields r1: clean 498/498 dup=0 unexp=20 | tel 498/498 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:34] duplicate_lines r1: clean 498/498 dup=498 unexp=0 | tel 498/498 dup=498 | auth 10/10 dup=10 | crashed=False integrity=True stderr_lines=0
+[03:50:36] oversized_line r1: clean 498/498 dup=0 unexp=1 | tel 498/498 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:50:39] partial_line r1: clean 200/200 dup=0 unexp=0 | tel 200/200 dup=0 | auth 5/5 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:50:46] restart r1: after 3 SIGKILLs progress=[7028, 14089, 19987] final tel 19987/19987 dup clean=0 tel=0 auth=0 integrity=True
+[03:50:49] empty_input r2: clean 0/0 dup=0 unexp=0 | tel 0/0 dup=0 | auth 0/0 dup=0 | crashed=False integrity=False stderr_lines=0
+[03:50:51] malformed_lines r2: clean 997/997 dup=0 unexp=0 | tel 997/997 dup=0 | auth 20/20 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:53] missing_fields r2: clean 496/496 dup=0 unexp=20 | tel 496/496 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=3
+[03:50:54] duplicate_lines r2: clean 496/496 dup=496 unexp=0 | tel 496/496 dup=496 | auth 10/10 dup=10 | crashed=False integrity=True stderr_lines=0
+[03:50:57] oversized_line r2: clean 496/496 dup=0 unexp=1 | tel 496/496 dup=0 | auth 10/10 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:51:01] partial_line r2: clean 197/197 dup=0 unexp=0 | tel 197/197 dup=0 | auth 5/5 dup=0 | crashed=False integrity=True stderr_lines=0
+[03:51:09] restart r2: after 3 SIGKILLs progress=[7025, 7025, 14091] final tel 19994/19994 dup clean=7057 tel=7025 auth=100 integrity=True
+[03:51:53] detection r0: TP=20 FN=0 FP-trials=0/10 extra-rule-trials=0 latency p50=589.7180459996889 p95=750.8642221999253 max=806.1691219991189
+[03:52:38] detection r1: TP=20 FN=0 FP-trials=0/10 extra-rule-trials=0 latency p50=581.5028759989218 p95=776.6153445500095 max=799.7142250005709
+[03:53:22] detection r2: TP=20 FN=0 FP-trials=0/10 extra-rule-trials=0 latency p50=596.1850359999517 p95=754.3940593989646 max=792.4208759995963

@@ -1,0 +1,1046 @@
+[
+  {
+    "rep": 0,
+    "trials": [
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.48",
+        "latency_ms": 215.35735100042075,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.49",
+        "latency_ms": 747.9534379999677,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.50",
+        "latency_ms": 806.1691219991189,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.51",
+        "latency_ms": 179.52953199892363,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.52",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.53",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.54",
+        "latency_ms": 328.03363099992566,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.55",
+        "latency_ms": 561.0148779996962,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.56",
+        "latency_ms": 595.073604999925,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.57",
+        "latency_ms": 626.6302369986079,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.58",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.59",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.60",
+        "latency_ms": 473.71851800016884,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.61",
+        "latency_ms": 715.2100570001494,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.62",
+        "latency_ms": 82.97524400040857,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.63",
+        "latency_ms": 743.8841709990811,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.64",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.65",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.66",
+        "latency_ms": 310.6526979991031,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.67",
+        "latency_ms": 584.3624869994528,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.68",
+        "latency_ms": 699.6239210002386,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.69",
+        "latency_ms": 631.009188000462,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.70",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.71",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.72",
+        "latency_ms": 439.7519270005432,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.73",
+        "latency_ms": 663.2490179999877,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.74",
+        "latency_ms": 723.1013520013221,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.75",
+        "latency_ms": 200.3398439992452,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.76",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.77",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      }
+    ],
+    "tp": 20,
+    "fn": 0,
+    "negative_trials": 10,
+    "negative_trials_with_detection": 0,
+    "positive_trials_with_unexpected_extra_rule": 0,
+    "latency_ms": {
+      "n": 20,
+      "mean": 516.3820109498374,
+      "stdev": 222.68381039431458,
+      "min": 82.97524400040857,
+      "p50": 589.7180459996889,
+      "p95": 750.8642221999253,
+      "p99": 795.1081420392801,
+      "max": 806.1691219991189
+    },
+    "resources": {
+      "samples": 396,
+      "cpu_pct_mean": 0.7178289157097563,
+      "cpu_pct_max": 17.60471916312658,
+      "cpu_seconds_total": 0.32,
+      "rss_kb_mean": 6427.232323232323,
+      "rss_kb_max": 6428,
+      "rss_kb_first": 6124,
+      "rss_kb_last": 6428,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 2478080,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 388227,
+      "rchar_bytes": 180862,
+      "wchar_bytes_per_s": 8729.596941930407
+    },
+    "all_detections_seen": 25
+  },
+  {
+    "rep": 1,
+    "trials": [
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.148",
+        "latency_ms": 212.4488540011953,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.149",
+        "latency_ms": 775.3996139999799,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.150",
+        "latency_ms": 799.7142250005709,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.151",
+        "latency_ms": 649.5981269999902,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.152",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.153",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.154",
+        "latency_ms": 401.34891100024106,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.155",
+        "latency_ms": 674.9679849999666,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.156",
+        "latency_ms": 534.2315350007993,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.157",
+        "latency_ms": 164.63607100013178,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.158",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.159",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.160",
+        "latency_ms": 252.89744600013364,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.161",
+        "latency_ms": 603.5714079989702,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.162",
+        "latency_ms": 740.1390509985504,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.163",
+        "latency_ms": 698.455603000184,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.164",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.165",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.166",
+        "latency_ms": 320.40135900024325,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.167",
+        "latency_ms": 744.186121999519,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.168",
+        "latency_ms": 191.0393340003793,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.169",
+        "latency_ms": 632.3456090012769,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.170",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.171",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.172",
+        "latency_ms": 273.9353070010111,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.173",
+        "latency_ms": 527.015396999559,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.174",
+        "latency_ms": 630.8446560015,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.175",
+        "latency_ms": 559.4343439988734,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.176",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.177",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      }
+    ],
+    "tp": 20,
+    "fn": 0,
+    "negative_trials": 10,
+    "negative_trials_with_detection": 0,
+    "positive_trials_with_unexpected_extra_rule": 0,
+    "latency_ms": {
+      "n": 20,
+      "mean": 519.3305479001538,
+      "stdev": 213.17555753003109,
+      "min": 164.63607100013178,
+      "p50": 581.5028759989218,
+      "p95": 776.6153445500095,
+      "p99": 795.0944489104586,
+      "max": 799.7142250005709
+    },
+    "resources": {
+      "samples": 395,
+      "cpu_pct_mean": 0.6953694373659339,
+      "cpu_pct_max": 17.80657774070773,
+      "cpu_seconds_total": 0.31,
+      "rss_kb_mean": 6043.675949367089,
+      "rss_kb_max": 6044,
+      "rss_kb_first": 5916,
+      "rss_kb_last": 6044,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 2506752,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 394503,
+      "rchar_bytes": 186213,
+      "wchar_bytes_per_s": 8854.650171031486
+    },
+    "all_detections_seen": 25
+  },
+  {
+    "rep": 2,
+    "trials": [
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.248",
+        "latency_ms": 241.0408270006883,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "198.51.100.249",
+        "latency_ms": 752.3926479989314,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "198.51.100.250",
+        "latency_ms": 554.1214929999114,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "198.51.100.251",
+        "latency_ms": 721.8897899983858,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "198.51.100.252",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "198.51.100.253",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "198.51.100.254",
+        "latency_ms": 213.4543730007863,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "203.0.113.1",
+        "latency_ms": 55.86423599925183,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "203.0.113.2",
+        "latency_ms": 646.2341010010277,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "203.0.113.3",
+        "latency_ms": 645.6804289991851,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "203.0.113.4",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "203.0.113.5",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "203.0.113.6",
+        "latency_ms": 542.6730479994148,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "203.0.113.7",
+        "latency_ms": 741.0613850006484,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "203.0.113.8",
+        "latency_ms": 643.9271600011125,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "203.0.113.9",
+        "latency_ms": 661.8549609993352,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "203.0.113.10",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "203.0.113.11",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "203.0.113.12",
+        "latency_ms": 503.5978769992653,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "203.0.113.13",
+        "latency_ms": 53.842916000576224,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "203.0.113.14",
+        "latency_ms": 534.6976540004107,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "203.0.113.15",
+        "latency_ms": 792.4208759995963,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "203.0.113.16",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "203.0.113.17",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "BS-AUTH-001",
+        "expected_rule": "BS-AUTH-001",
+        "src_ip": "203.0.113.18",
+        "latency_ms": 420.49788199983595,
+        "rules_fired": [
+          "BS-AUTH-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.91
+      },
+      {
+        "kind": "BS-AUTH-002",
+        "expected_rule": "BS-AUTH-002",
+        "src_ip": "203.0.113.19",
+        "latency_ms": 69.22940000004019,
+        "rules_fired": [
+          "BS-AUTH-002"
+        ],
+        "detected_expected": true,
+        "confidence": 0.84
+      },
+      {
+        "kind": "BS-AUTH-003",
+        "expected_rule": "BS-AUTH-003",
+        "src_ip": "203.0.113.20",
+        "latency_ms": 638.2485789999919,
+        "rules_fired": [
+          "BS-AUTH-003"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "BS-DISC-001",
+        "expected_rule": "BS-DISC-001",
+        "src_ip": "203.0.113.21",
+        "latency_ms": 724.0827709993027,
+        "rules_fired": [
+          "BS-DISC-001"
+        ],
+        "detected_expected": true,
+        "confidence": 0.78
+      },
+      {
+        "kind": "benign_session",
+        "expected_rule": null,
+        "src_ip": "203.0.113.22",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      },
+      {
+        "kind": "benign_single_fail",
+        "expected_rule": null,
+        "src_ip": "203.0.113.23",
+        "latency_ms": null,
+        "rules_fired": [],
+        "detected_expected": null,
+        "confidence": null
+      }
+    ],
+    "tp": 20,
+    "fn": 0,
+    "negative_trials": 10,
+    "negative_trials_with_detection": 0,
+    "positive_trials_with_unexpected_extra_rule": 0,
+    "latency_ms": {
+      "n": 20,
+      "mean": 507.8406202998849,
+      "stdev": 246.82244397616998,
+      "min": 53.842916000576224,
+      "p50": 596.1850359999517,
+      "p95": 754.3940593989646,
+      "p99": 784.81551267947,
+      "max": 792.4208759995963
+    },
+    "resources": {
+      "samples": 393,
+      "cpu_pct_mean": 0.7208419587340301,
+      "cpu_pct_max": 9.048452845411564,
+      "cpu_seconds_total": 0.32,
+      "rss_kb_mean": 6423.063613231552,
+      "rss_kb_max": 6424,
+      "rss_kb_first": 6240,
+      "rss_kb_last": 6424,
+      "procs_max": 1,
+      "threads_max": 1,
+      "disk_write_bytes": 2478080,
+      "disk_read_bytes": 0,
+      "wchar_bytes": 387963,
+      "rchar_bytes": 182588,
+      "wchar_bytes_per_s": 8743.02519493397
+    },
+    "all_detections_seen": 25
+  }
+]

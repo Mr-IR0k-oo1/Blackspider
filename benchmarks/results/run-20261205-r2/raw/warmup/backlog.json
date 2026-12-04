@@ -1,0 +1,59 @@
+{
+  "config": {
+    "sizes": [
+      2000
+    ],
+    "sessions": 100,
+    "trace_lines": 16
+  },
+  "repetitions": 1,
+  "rows": [
+    {
+      "experiment": "backlog",
+      "backlog_commands": 1998,
+      "rep": 0,
+      "warmup": false,
+      "commands": 1998,
+      "auth_events": 100,
+      "offered_cmd_per_s": null,
+      "achieved_cmd_per_s": null,
+      "delivery_lag_after_last_write_s": null,
+      "drain_throughput_cmd_per_s": 11721.672718134227,
+      "drain_throughput_raw_mb_per_s": 25.894324908158683,
+      "clean_lost": 0,
+      "clean_dup": 0,
+      "tel_lost": 0,
+      "tel_dup": 0,
+      "auth_lost": 0,
+      "auth_dup": 0,
+      "lat_clean_mean_ms": 223.26075763812153,
+      "lat_clean_p50_ms": 223.28400500001067,
+      "lat_clean_p95_ms": 226.46581929998035,
+      "lat_clean_p99_ms": 226.93548137000334,
+      "lat_clean_max_ms": 226.9873259999713,
+      "lat_tel_mean_ms": 264.72604819918917,
+      "lat_tel_p50_ms": 264.76889349999055,
+      "lat_tel_p95_ms": 267.9306691499761,
+      "lat_tel_p99_ms": 268.3587704600137,
+      "lat_auth_p50_ms": 318.10879200000386,
+      "lat_auth_p95_ms": 318.312876350015,
+      "lat_auth_p99_ms": 318.32427698998686,
+      "cpu_pct_mean": 17.768347416497367,
+      "cpu_pct_max": 31.351248735325537,
+      "cpu_s": 0.14,
+      "rss_mb_mean": 19.3017578125,
+      "rss_mb_max": 23.21875,
+      "disk_write_mb": 4.661248,
+      "wchar_mb": 4.572057,
+      "threads_max": 1,
+      "procs_max": 1,
+      "writer_lag_p99_ms": 7.594106999988526,
+      "startup_ms": 32.15504500002453,
+      "crashed": false,
+      "integrity_ok": true,
+      "detections": 100,
+      "raw_input_mb": 4.413778,
+      "drain_s": 0.17045348799996418
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+[step] test_default start 2026-12-04T19:48:50Z
+
+real	0m6.615s
+user	0m0.861s
+sys	0m0.381s
+[step] test_default exit=0 end 2026-12-04T19:48:57Z
+[step] test_no_default start 2026-12-04T19:48:57Z
+
+real	0m1.134s
+user	0m0.390s
+sys	0m0.137s
+[step] test_no_default exit=0 end 2026-12-04T19:48:58Z
+[step] test_ml_ignored start 2026-12-04T19:48:58Z
+
+real	0m3.765s
+user	0m1.537s
+sys	0m0.185s
+[step] test_ml_ignored exit=0 end 2026-12-04T19:49:02Z
+[step] eval_detections start 2026-12-04T19:49:02Z
+[step] eval_detections exit=0 end 2026-12-04T19:49:02Z
+[step] pipeline_warmup start 2026-12-04T19:49:02Z
+[step] pipeline_warmup exit=0 end 2026-12-04T19:49:03Z
+[step] pipeline_null_harness start 2026-12-04T19:49:03Z
+[step] pipeline_null_harness exit=0 end 2026-12-04T19:49:34Z
+[step] pipeline_backlog start 2026-12-04T19:49:34Z
+[step] pipeline_backlog exit=0 end 2026-12-04T19:51:15Z
+[step] pipeline_trace_size start 2026-12-04T19:51:15Z
+[step] pipeline_trace_size exit=0 end 2026-12-04T19:52:37Z
+[step] pipeline_scaling start 2026-12-04T19:52:37Z
+[step] pipeline_scaling exit=0 end 2026-12-04T19:59:27Z
+[step] pipeline_rate_sweep start 2026-12-04T19:59:27Z
+[step] pipeline_rate_sweep exit=0 end 2026-12-04T20:08:12Z
+[step] pipeline_auth_flood start 2026-12-04T20:08:12Z
+[step] pipeline_auth_flood exit=0 end 2026-12-04T20:11:42Z
+[step] pipeline_sustained start 2026-12-04T20:11:42Z
+[step] pipeline_sustained exit=0 end 2026-12-04T20:21:51Z
+[step] copy_pipeline_raw start 2026-12-04T20:21:51Z
+[step] copy_pipeline_raw exit=0 end 2026-12-04T20:21:51Z
+[step] reliability_detection start 2026-12-04T20:21:51Z
+[step] reliability_detection exit=0 end 2026-12-04T20:25:11Z
+[step] trace_drain start 2026-12-04T20:25:11Z
+[step] trace_drain exit=0 end 2026-12-04T20:59:14Z
+[step] aggregate start 2026-12-04T20:59:14Z
+[step] aggregate exit=0 end 2026-12-04T20:59:17Z
+DONE

@@ -1,0 +1,23 @@
+{
+  "config": {
+    "lines": 200,
+    "rate_per_s": 200
+  },
+  "repetitions": 1,
+  "rows": [
+    {
+      "experiment": "null_harness",
+      "rep": 0,
+      "lines": 200,
+      "observed": 200,
+      "n": 200,
+      "lat_mean_ms": 0.7136831949628686,
+      "lat_stdev_ms": 0.30695521504329343,
+      "lat_min_ms": 0.02319799932593014,
+      "lat_p50_ms": 0.7708325001658523,
+      "lat_p95_ms": 1.115472550418417,
+      "lat_p99_ms": 1.2807131596946413,
+      "lat_max_ms": 1.380828999572259
+    }
+  ]
+}
