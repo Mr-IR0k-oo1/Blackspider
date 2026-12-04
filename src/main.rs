@@ -21,7 +21,8 @@ use anyhow::{Context, Result, bail};
 use blackspider::auth::{AuthCorrelator, AuthEvent, AuthResult, parse_auth_event_line};
 use blackspider::classifier::IntentClassifier;
 use blackspider::cleaner::{
-    CommandCorrelator, clean_event, extract_network_attempt_for_command, parse_trace_envelope,
+    CommandCorrelator, TraceNetworkCorrelator, clean_event, parse_firewall_log_line,
+    parse_trace_envelope,
 };
 use blackspider::config::{LimitPolicy, Paths, RetentionConfig};
 use blackspider::detect::{
@@ -326,8 +327,10 @@ fn clean_once(
     events: &mut Tailer,
     syscalls: &mut Tailer,
     auth: &mut Tailer,
+    fw: Option<&mut Tailer>,
     auth_corr: &mut AuthCorrelator,
     cmd_corr: &mut CommandCorrelator,
+    net_corr: &mut TraceNetworkCorrelator,
     detector: &mut BehavioralDetector,
     ledger: &Arc<Mutex<IntegrityLedger>>,
     policy: &RetentionConfig,
@@ -440,13 +443,8 @@ fn clean_once(
             malformed_traces += 1;
             continue;
         };
-        for call in &env.lines {
-            if let Some(a) = extract_network_attempt_for_command(
-                call,
-                Some(&env.session_id),
-                Some(&env.command_id),
-            ) && let Ok(json) = serde_json::to_string(&a)
-            {
+        for a in net_corr.on_trace_envelope(&env) {
+            if let Ok(json) = serde_json::to_string(&a) {
                 attempts.push(json);
                 parsed_attempts.push(a);
             }
@@ -458,6 +456,33 @@ fn clean_once(
     }
     if malformed_traces > 0 {
         eprintln!("[cleaner] skipped {malformed_traces} malformed trace envelope line(s)");
+    }
+    if let Some(fw_tail) = fw {
+        let fw_start = fw_tail.offset();
+        let fw_lines = fw_tail.read_new_lines()?;
+        if let Some((prev_off, new_len)) = fw_tail.take_truncation_event() {
+            eprintln!(
+                "[cleaner] WARNING: firewall log {} truncated in place ({prev_off} -> {new_len} bytes)",
+                fw_tail.path().display()
+            );
+            let mut guard = ledger.lock().map_err(|_| anyhow::anyhow!("integrity ledger poisoned"))?;
+            guard.record_lifecycle_event(
+                ManifestKind::TruncationDetected,
+                "raw:firewall.log",
+                "firewall.log",
+                &format!("truncated from {prev_off} to {new_len} bytes"),
+            )?;
+        }
+        record_raw_batch("raw:firewall.log", "firewall.log", fw_start, &fw_lines, ledger)?;
+        for line in fw_lines {
+            if let Some(a) = parse_firewall_log_line(&line)
+                && let Ok(json) = serde_json::to_string(&a)
+            {
+                attempts.push(json);
+                parsed_attempts.push(a);
+            }
+        }
+        fw_tail.commit()?;
     }
     append_lines_sealed(&paths.network_attempts(), attempts, ledger)?;
     append_lines_sealed(&paths.clean_syscalls(), clean_traces, ledger)?;
@@ -493,8 +518,14 @@ fn run_cleaner_with(
     let mut events = tailer(paths, &paths.honeypot_events, "events.offset")?;
     let mut syscalls = tailer(paths, &paths.honeypot_syscalls, "syscalls.offset")?;
     let mut auth = tailer(paths, &paths.honeypot_auth, "auth.offset")?;
+    let mut fw = paths
+        .firewall_log
+        .as_deref()
+        .map(|p| tailer(paths, p, "firewall.offset"))
+        .transpose()?;
     let mut auth_corr = AuthCorrelator::default();
     let mut cmd_corr = CommandCorrelator::default();
+    let mut net_corr = TraceNetworkCorrelator::default();
     let mut detector = BehavioralDetector::from_pinned_mitre()?;
     let mut warned_high = false;
     let mut raw_halted_notified = false;
@@ -516,14 +547,17 @@ fn run_cleaner_with(
             || events.path().exists()
             || syscalls.path().exists()
             || auth.path().exists()
+            || fw.as_ref().is_some_and(|t| t.path().exists())
         {
             let halted = clean_once(
                 paths,
                 &mut events,
                 &mut syscalls,
                 &mut auth,
+                fw.as_mut(),
                 &mut auth_corr,
                 &mut cmd_corr,
+                &mut net_corr,
                 &mut detector,
                 &ledger,
                 &policy,
@@ -795,6 +829,7 @@ mod tests {
             classifier: dir.into(),
             transition_matrix: dir.into(),
             mitre_bundle: dir.into(),
+            firewall_log: None,
         }
     }
 
@@ -861,6 +896,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut net_corr = TraceNetworkCorrelator::default();
         let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let ledger = open_ledger(&paths).unwrap();
         let policy = RetentionConfig::default();
@@ -872,8 +908,10 @@ mod tests {
             &mut events,
             &mut syscalls,
             &mut auth,
+            None,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut net_corr,
             &mut detector,
             &ledger,
             &policy,
@@ -928,9 +966,15 @@ mod tests {
         assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "uname");
         let net_line = fs::read_to_string(paths.network_attempts()).unwrap();
         let net_val: serde_json::Value = serde_json::from_str(net_line.trim()).unwrap();
+        assert_eq!(net_val["schema_version"], 1);
+        assert_eq!(net_val["ts"], "2026-12-04T01:57:03.025000Z");
+        assert_eq!(net_val["source"], "syscall_trace");
         assert_eq!(net_val["session_id"], "sess-99");
         assert_eq!(net_val["command_id"], "sess-99-c0001");
+        assert_eq!(net_val["protocol"], "tcp");
+        assert_eq!(net_val["outcome"], "timed_out");
         assert_eq!(net_val["dst_ip"], "1.1.1.1");
+        assert_eq!(net_val["dst_port"], 80);
         let _ = std::mem::size_of::<NetworkAttempt>();
 
         // Verify chained manifest, behavioral detections, and storage_status.json.
@@ -968,6 +1012,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut net_corr = TraceNetworkCorrelator::default();
         let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let mut warned = false;
         let mut raw_warned = false;
@@ -999,8 +1044,10 @@ mod tests {
                 &mut events,
                 &mut syscalls,
                 &mut auth,
+                None,
                 &mut auth_corr,
                 &mut cmd_corr,
+                &mut net_corr,
                 &mut detector,
                 &ledger,
                 &policy,
@@ -1031,8 +1078,10 @@ mod tests {
             &mut events,
             &mut syscalls,
             &mut auth,
+            None,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut net_corr,
             &mut detector,
             &ledger,
             &policy,
@@ -1086,6 +1135,7 @@ mod tests {
         let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
         let mut auth_corr = AuthCorrelator::default();
         let mut cmd_corr = CommandCorrelator::default();
+        let mut net_corr = TraceNetworkCorrelator::default();
         let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
         let ledger = open_ledger(&paths).unwrap();
         let mut warned = false;
@@ -1096,8 +1146,10 @@ mod tests {
             &mut events,
             &mut syscalls,
             &mut auth,
+            None,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut net_corr,
             &mut detector,
             &ledger,
             &policy,
@@ -1117,8 +1169,10 @@ mod tests {
             &mut events,
             &mut syscalls,
             &mut auth,
+            None,
             &mut auth_corr,
             &mut cmd_corr,
+            &mut net_corr,
             &mut detector,
             &ledger,
             &policy,
@@ -1130,5 +1184,71 @@ mod tests {
         assert!(!halted_after);
         assert!(events.offset() > 0);
         assert_eq!(fs::read_to_string(paths.clean_commands()).unwrap().trim(), "uname");
+    }
+
+    #[test]
+    fn cleaner_tails_optional_firewall_log_for_non_shell_egress() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = test_paths(dir.path());
+        let fw_path = dir.path().join("firewall.log");
+        fs::write(
+            &fw_path,
+            concat!(
+                "kernel: eth0: unrelated line\n",
+                "2026-12-04T06:30:01Z host kernel: BLACKSPIDER_EGRESS_DROP: IN=br-honeynet OUT=eth0 SRC=172.30.99.2 DST=198.51.100.77 LEN=60 PROTO=TCP SPT=55555 DPT=8443 SYN\n",
+                "2026-12-04T06:30:02Z host kernel: BLACKSPIDER_EGRESS_DROP: IN=br-honeynet OUT=eth0 SRC=172.30.99.2 DST=169.254.169.254 LEN=84 PROTO=ICMP TYPE=8 CODE=0\n"
+            ),
+        )
+        .unwrap();
+        paths.firewall_log = Some(fw_path.clone());
+
+        let mut events = tailer(&paths, &paths.honeypot_events, "events.offset").unwrap();
+        let mut syscalls = tailer(&paths, &paths.honeypot_syscalls, "syscalls.offset").unwrap();
+        let mut auth = tailer(&paths, &paths.honeypot_auth, "auth.offset").unwrap();
+        let mut fw = tailer(&paths, &fw_path, "firewall.offset").unwrap();
+        let mut auth_corr = AuthCorrelator::default();
+        let mut cmd_corr = CommandCorrelator::default();
+        let mut net_corr = TraceNetworkCorrelator::default();
+        let mut detector = BehavioralDetector::from_pinned_mitre().unwrap();
+        let ledger = open_ledger(&paths).unwrap();
+        let policy = RetentionConfig::default();
+        let mut warned = false;
+        let mut raw_warned = false;
+
+        let halted = clean_once(
+            &paths,
+            &mut events,
+            &mut syscalls,
+            &mut auth,
+            Some(&mut fw),
+            &mut auth_corr,
+            &mut cmd_corr,
+            &mut net_corr,
+            &mut detector,
+            &ledger,
+            &policy,
+            &mut warned,
+            &mut raw_warned,
+            false,
+        )
+        .unwrap();
+        assert!(!halted);
+
+        let lines: Vec<NetworkAttempt> = fs::read_to_string(paths.network_attempts())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].source, blackspider::cleaner::NetworkSource::HostFirewall);
+        assert_eq!(lines[0].protocol, "tcp");
+        assert_eq!(lines[0].dst_ip, "198.51.100.77");
+        assert_eq!(lines[0].dst_port, Some(8443));
+        assert_eq!(lines[0].outcome, blackspider::cleaner::NetworkOutcome::Denied);
+        assert_eq!(lines[1].protocol, "icmp");
+        assert_eq!(lines[1].dst_ip, "169.254.169.254");
+        assert_eq!(lines[1].command_id, None);
+
+        verify_manifest(&paths.output_dir, &paths.integrity_manifest(), None).unwrap();
     }
 }

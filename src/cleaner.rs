@@ -9,7 +9,6 @@ use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use indexmap::IndexMap;
-use serde::Serialize;
 
 const MAX_PENDING_COMMANDS: usize = 4096;
 
@@ -188,103 +187,11 @@ pub fn parse_trace_envelope(line: &str) -> Option<TraceEnvelope> {
     Some(env)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct NetworkAttempt {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pid: Option<u32>,
-    pub syscall: String,
-    pub family: String,
-    pub dst_ip: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dst_port: Option<u16>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<String>,
-    pub raw: String,
-}
-
-fn parse_pid_and_rest(line: &str) -> (Option<u32>, &str) {
-    let trimmed = line.trim();
-    if let Some(after) = trimmed.strip_prefix("[pid")
-        && let Some((pid_part, rest)) = after.split_once(']')
-        && let Ok(pid) = pid_part.trim().parse::<u32>()
-    {
-        return (Some(pid), rest.trim_start());
-    }
-    if let Some((first, rest)) = trimmed.split_once(char::is_whitespace)
-        && let Ok(pid) = first.parse::<u32>()
-    {
-        return (Some(pid), rest.trim_start());
-    }
-    (None, trimmed)
-}
-
-fn extract_quoted_after(text: &str, needle: &str) -> Option<String> {
-    let idx = text.find(needle)?;
-    let after = &text[idx + needle.len()..];
-    let q_start = after.find('"')? + 1;
-    let rest = &after[q_start..];
-    let q_end = rest.find('"')?;
-    Some(rest[..q_end].to_owned())
-}
-
-fn extract_port(text: &str) -> Option<u16> {
-    let idx = text.find("htons(")?;
-    let after = &text[idx + "htons(".len()..];
-    let end = after.find(')')?;
-    after[..end].trim().parse().ok()
-}
-
-/// Extracts an attempted outbound IPv4/IPv6 network syscall (`connect`, `sendto`,
-/// `sendmsg`) from a single `strace` output line without blocking execution.
-pub fn extract_network_attempt(line: &str) -> Option<NetworkAttempt> {
-    extract_network_attempt_for_command(line, None, None)
-}
-
-pub fn extract_network_attempt_for_command(
-    line: &str,
-    session_id: Option<&str>,
-    command_id: Option<&str>,
-) -> Option<NetworkAttempt> {
-    let raw = line.trim();
-    let (pid, call) = parse_pid_and_rest(raw);
-    let syscall = ["connect", "sendto", "sendmsg"]
-        .into_iter()
-        .find(|name| call.strip_prefix(name).is_some_and(|rest| rest.starts_with('(')))?;
-
-    let (family, dst_ip) = if call.contains("sa_family=AF_INET6") {
-        let ip = extract_quoted_after(call, "inet_pton(AF_INET6,")
-            .or_else(|| extract_quoted_after(call, "inet6_pton("))?;
-        ("AF_INET6", ip)
-    } else if call.contains("sa_family=AF_INET") {
-        let ip = extract_quoted_after(call, "inet_addr(")?;
-        ("AF_INET", ip)
-    } else {
-        return None;
-    };
-
-    let dst_port = extract_port(call);
-    let result = if call.ends_with("<unfinished ...>") {
-        Some("unfinished".to_owned())
-    } else {
-        call.rsplit_once(") = ").map(|(_, res)| res.trim().to_owned())
-    };
-
-    Some(NetworkAttempt {
-        session_id: session_id.map(str::to_owned),
-        command_id: command_id.map(str::to_owned),
-        pid,
-        syscall: syscall.to_owned(),
-        family: family.to_owned(),
-        dst_ip,
-        dst_port,
-        result,
-        raw: raw.to_owned(),
-    })
-}
+pub use crate::network::{
+    NETWORK_SCHEMA_VERSION, NetworkAttempt, NetworkOutcome, NetworkSource, TraceNetworkCorrelator,
+    extract_network_attempt, extract_network_attempt_for_command, parse_firewall_log_line,
+    parse_pid_ts_and_rest,
+};
 
 #[cfg(test)]
 mod tests {

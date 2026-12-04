@@ -121,11 +121,16 @@ pub struct Paths {
     pub classifier: PathBuf,
     pub transition_matrix: PathBuf,
     pub mitre_bundle: PathBuf,
+    /// Optional read-only Linux host firewall drop log path (agent-only, never in honeypot).
+    pub firewall_log: Option<PathBuf>,
 }
 
 impl Paths {
     pub fn from_env() -> Self {
         let log_dir = path_from_env("BLACKSPIDER_LOG_DIR", DEFAULT_LOG_DIR);
+        let firewall_log = std::env::var_os("BLACKSPIDER_FIREWALL_LOG")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
         Self {
             honeypot_events: log_dir.join("events.jsonl"),
             honeypot_syscalls: log_dir.join("syscalls.jsonl"),
@@ -138,6 +143,7 @@ impl Paths {
                 "data/transition_matrix.json",
             ),
             mitre_bundle: path_from_env("BLACKSPIDER_MITRE_BUNDLE", "data/enterprise-attack.json"),
+            firewall_log,
         }
     }
 
@@ -558,5 +564,25 @@ mod tests {
         assert!(HONEYPOT_DOCKERFILE.contains("/etc/nginx/sites-enabled/northstar.conf"));
         assert!(HONEYPOT_DOCKERFILE.contains("/var/log/nginx/access.log"));
         assert!(HONEYPOT_DOCKERFILE.contains("/var/log/northstar/worker.log"));
+    }
+
+    #[test]
+    fn network_telemetry_oracle_isolation_invariants_hold() {
+        assert!(!HONEYPOT_DOCKERFILE.contains("BLACKSPIDER_FIREWALL_LOG"));
+        for (name, compose) in [
+            ("docker-compose.yml", DEFAULT_COMPOSE),
+            ("docker-compose.research.yml", RESEARCH_COMPOSE),
+        ] {
+            let honeypot = service_block(compose, "honeypot");
+            assert!(!honeypot.contains("agent_output"), "{name} honeypot must not see agent_output");
+            assert!(!honeypot.contains("BLACKSPIDER_INTEGRITY_KEY"));
+            assert!(!honeypot.contains("BLACKSPIDER_FIREWALL_LOG"));
+
+            let agent = service_block(compose, "comm-agent");
+            assert!(has_service_line(&agent, "network_mode: none"));
+            assert!(!agent.contains("ports:"), "{name} comm-agent must not publish any telemetry API port");
+        }
+        assert!(HONEYPOT_DOCKERFILE.contains("chmod 0640 /var/log/sysstat/auth.jsonl /var/log/sysstat/.storage_status.json"));
+        assert!(HONEYPOT_DOCKERFILE.contains("chmod 0711 /var/log/sysstat"));
     }
 }

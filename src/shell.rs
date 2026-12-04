@@ -210,7 +210,16 @@ fn real_bash_command(cmd: &str, cwd: &Path) -> Command {
 
 fn traced_command(trace: &Path, cmd: &str, cwd: &Path) -> Command {
     let mut command = Command::new("strace");
-    command.arg("-f").arg("-o").arg(trace).arg(REAL_BASH).args(real_bash_args(cmd)).current_dir(cwd);
+    command
+        .arg("-f")
+        .arg("-ttt")
+        .arg("-s")
+        .arg("256")
+        .arg("-o")
+        .arg(trace)
+        .arg(REAL_BASH)
+        .args(real_bash_args(cmd))
+        .current_dir(cwd);
     command
 }
 
@@ -790,9 +799,9 @@ impl Shell {
                                 trace_ref = Some(format!("syscalls.jsonl#{command_id}"));
                             }
                             Err(e) => {
-                                // Never silently drop trace persistence failure or emit a dangling ref.
+                                // Never silently drop trace persistence failure or emit a dangling ref,
+                                // and never echo telemetry paths/internals onto the SSH session stderr.
                                 let msg = format!("{e:#}");
-                                eprintln!("blackspider telemetry warning ({command_id}): {msg}");
                                 trace_status = TraceStatus::Failed;
                                 trace_ref = None;
                                 trace_error = Some(match trace_error {
@@ -861,8 +870,8 @@ impl Shell {
             match self.execute(cmd, runner, out) {
                 Ok(true) => return Ok(()),
                 Ok(false) => {}
-                // A failed run must not end the session; the attacker keeps their shell.
-                Err(e) => eprintln!("{e:#}"),
+                // A failed telemetry write must not end the session or expose log paths as an oracle.
+                Err(_) => {}
             }
         }
     }
@@ -1195,7 +1204,10 @@ Uid:	1000
     fn commands_run_in_the_real_bash() {
         let cmd = traced_command(Path::new("/tmp/t"), "id", Path::new("/"));
         let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
-        assert_eq!(args, ["-f", "-o", "/tmp/t", "/bin/bash", "-c", "id", "bash"]);
+        assert_eq!(
+            args,
+            ["-f", "-ttt", "-s", "256", "-o", "/tmp/t", "/bin/bash", "-c", "id", "bash"]
+        );
         assert_eq!(real_bash_command("id", Path::new("/")).get_program(), "/bin/bash");
     }
 
@@ -1411,5 +1423,35 @@ Uid:	1000
             &logged[3].kind,
             EventKind::CommandEnd { trace_status: TraceStatus::Captured, .. }
         ));
+    }
+
+    #[test]
+    fn telemetry_failures_do_not_leak_internals_via_shell_output_oracle() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = fs::canonicalize(dir.path()).unwrap();
+        let events_log = dir.path().join("events.jsonl");
+        let syscalls_dir = dir.path().join("syscalls.jsonl");
+        fs::create_dir(&syscalls_dir).unwrap();
+
+        let mut sh = Shell::new(events_log.clone(), syscalls_dir, identity(&home), "", home);
+        let mut runner = FakeRunner::new();
+        let mut out = Vec::new();
+
+        // Even when trace persistence fails, command stdout remains free of telemetry paths/oracle messages.
+        sh.execute("id", &mut runner, &mut out).unwrap();
+        let rendered = String::from_utf8_lossy(&out);
+        assert!(!rendered.contains("blackspider"));
+        assert!(!rendered.contains("syscalls.jsonl"));
+        assert!(!rendered.contains("sysstat"));
+
+        // Interactive read_commands on failed events log must not terminate or emit oracle paths to output.
+        let mut sh2 = Shell::new(dir.path().to_path_buf(), dir.path().join("s.jsonl"), identity(dir.path()), "", dir.path().to_path_buf());
+        sh2.show_prompt = false;
+        let mut input = std::io::Cursor::new(b"echo hello\nexit\n");
+        let mut out2 = Vec::new();
+        sh2.read_commands(&mut input, &mut out2, &mut runner).unwrap();
+        let rendered2 = String::from_utf8_lossy(&out2);
+        assert!(!rendered2.contains("events.jsonl"));
+        assert!(!rendered2.contains("blackspider"));
     }
 }

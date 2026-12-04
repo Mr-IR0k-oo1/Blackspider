@@ -180,6 +180,7 @@ Every path has a default that matches the container layout, and each one can be 
 | `BLACKSPIDER_LIMIT_POLICY` | both | `rotate_and_prune` (`rotate_and_prune` or `halt_writes`) |
 | `BLACKSPIDER_INTEGRITY_KEY` | `comm-agent` only (never set in `honeypot`) | unset (hash chain only; set for HMAC-SHA256) |
 | `BLACKSPIDER_INTEGRITY_KEY_FILE` | `comm-agent` only (never set in `honeypot`) | unset (alternative path to secret key file, e.g. `/run/secrets/...`) |
+| `BLACKSPIDER_FIREWALL_LOG` | `comm-agent` only (never mounted/set in `honeypot`) | unset (optional `:ro` host `BLACKSPIDER_EGRESS_DROP` log for non-shell/ICMP drops) |
 
 Relative paths are resolved against the working directory (`/agent` in the image).
 
@@ -376,13 +377,31 @@ This hooks `BS_EGRESS_FWD` into `DOCKER-USER` (`FORWARD`) and `BS_EGRESS_IN` int
 
 | Vector | How it is blocked | How attempts are observed |
 |---|---|---|
-| **DNS** (`127.0.0.11` stub, `@8.8.8.8` UDP/TCP, DoT/DoH) | `dockerd` stub points to blackholed `192.0.2.53`; direct DNS UDP/TCP/TLS dropped by `DOCKER-USER` + `INPUT`. | `BLACKSPIDER_EGRESS_DROP` / `BLACKSPIDER_DNS_SINK_DROP` kernel logs + `network_attempts.jsonl`. |
-| **TCP** (internet, RFC1918 LAN, cloud IMDS `169.254.169.254`, host gateway `172.30.99.1`, Docker ports) | No `MASQUERADE`; `BS_EGRESS_FWD` + `BS_EGRESS_IN` drop all non-`sport 22 ESTABLISHED` TCP. | Kernel `LOG` on dropped SYNs + `strace` `connect` in `network_attempts.jsonl`. |
-| **UDP** (QUIC, WireGuard, OpenVPN, NTP, raw UDP probes) | Dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN` (never matches TCP `sport 22`). | Kernel `LOG` + `connect`/`sendto`/`sendmsg` in `network_attempts.jsonl`. |
-| **ICMP** (`ping`, ICMP tunneling) | Dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN` (only `ESTABLISHED` TCP `sport 22` allowed; no `RELATED` ICMP). | Kernel `LOG` (`PROTO=ICMP`). |
+| **DNS** (`127.0.0.11` stub, `@8.8.8.8` UDP/TCP, DoT/DoH) | `dockerd` stub points to blackholed `192.0.2.53`; direct DNS UDP/TCP/TLS dropped by `DOCKER-USER` + `INPUT`. | `BLACKSPIDER_EGRESS_DROP` / `BLACKSPIDER_DNS_SINK_DROP` kernel logs + DNS wire QNAME/QTYPE decoded in `network_attempts.jsonl`. |
+| **TCP** (internet, RFC1918 LAN, cloud IMDS `169.254.169.254`, host gateway `172.30.99.1`, Docker ports) | No `MASQUERADE`; `BS_EGRESS_FWD` + `BS_EGRESS_IN` drop all non-`sport 22 ESTABLISHED` TCP. | Kernel `LOG` on dropped SYNs + `strace` `connect`/`getsockopt(SO_ERROR)`/`poll` in `network_attempts.jsonl`. |
+| **UDP** (QUIC, WireGuard, OpenVPN, NTP, probes) | Dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN` (never matches TCP `sport 22`). | Kernel `LOG` + `connect`/`sendto`/`sendmsg`/`sendmmsg` in `network_attempts.jsonl` (`unconfirmed`/`timed_out`/`denied`). |
+| **ICMP & Raw sockets** (`ping`, `tcpdump`, `nmap -sS`, ICMP tunneling) | `CAP_NET_RAW` is dropped in `honeypot`; any allowed ICMP dropped in `BS_EGRESS_FWD` + `BS_EGRESS_IN`. | `socket(..., SOCK_RAW, ...) = -1 EPERM` in `network_attempts.jsonl` (`protocol: "raw", outcome: "denied"`) + Kernel `LOG` (`PROTO=ICMP`). |
 | **Proxies & tunnels** (`ssh -L/-R/-D/-w`, SOCKS/HTTP CONNECT, reverse proxies, DNS/ICMP tunnels) | SSH forwarding disabled in `10-server.conf`; outbound proxy/tunnel legs blocked by `DOCKER-USER` + `INPUT` + `dns` sinkhole. | `events.jsonl` (SSH command), kernel `LOG`, and `network_attempts.jsonl`. |
 
-#### Verification procedure (proving denied egress & preserved SSH)
+#### Safe network-attempt telemetry (`agent_output/network_attempts.jsonl`)
+
+BlackSpider captures outbound connection and DNS resolution attempts using the least-privileged mechanism compatible with existing Docker/VM containment (`strace -f -ttt -s 256` under `SYS_PTRACE` inside `fake-shell`, with `CAP_NET_RAW`/`CAP_NET_ADMIN` dropped — **no `tcpdump`/packet-capture container or host socket access needed**):
+
+- **Correlated `schema_version: 1` fields**: `ts` (microsecond UTC), `source` (`syscall_trace` or `host_firewall`), `session_id`, `command_id`, `pid`, `process`, `exe`, `syscall`, `family`, `protocol` (`tcp`, `udp`, `dns`, `icmp`, `icmpv6`, `raw`), `dst_host`, `dst_ip`, `dst_port`, `dns_query`, `dns_qtype`, `outcome` (`denied`, `timed_out`, `policy_allowed`, `unconfirmed`), and `result`.
+- **Stateful socket & DNS extraction ([`src/network.rs`](src/network.rs))**: Tracks per-PID `socket()`, `dup*()`, `clone()`, `close()`, `execve()` (including URL host extraction while skipping file flags such as `-o`/`-O`), `<unfinished ...>`/`resumed` pairs, glibc `connect(127.0.0.11:53)` + `sendmmsg()` DNS wire QNAME/QTYPE queries, DNS `SERVFAIL`/`REFUSED` replies, `EINPROGRESS` + `getsockopt(SO_ERROR)`, and `poll` timeouts. Unconfirmed external UDP datagrams stay `outcome: "unconfirmed"` rather than falsely reporting `policy_allowed`.
+- **Optional host firewall drop ingestion (`BLACKSPIDER_FIREWALL_LOG`)**: On hardened Linux VMs, operators can export host `journalctl -k -g BLACKSPIDER_EGRESS_DROP` lines to a file mounted **read-only on `comm-agent` only** (never `honeypot`) via `BLACKSPIDER_FIREWALL_LOG` so `cleaner` captures dropped ICMP and non-shell packets as `source: "host_firewall", outcome: "denied"`.
+- **Oracle prevention**: `comm-agent` runs with `network_mode: none`, exposes zero telemetry HTTP/RPC endpoints, and performs zero active DNS lookups or probing when enriching attempts; `agent_output/` is never mounted into `honeypot`; `/var/log/sysstat` (`0711`), `auth.jsonl` (`0640`), and `.storage_status.json` (`0640`) deny read/list access to `deploy`; and `fake-shell` never prints telemetry file paths or `"blackspider"` warnings onto attacker SSH stderr.
+
+Sample `agent_output/network_attempts.jsonl` records:
+
+```json
+{"schema_version":1,"ts":"2026-12-04T06:00:00.251000Z","source":"syscall_trace","session_id":"1a22ae6fdd5-4d68","command_id":"1a22ae6fdd5-4d68-c0002","pid":200,"process":"curl","exe":"/usr/bin/curl","syscall":"sendmmsg","family":"AF_INET","protocol":"dns","dst_host":"c2.attacker.example","dst_ip":"127.0.0.11","dst_port":53,"dns_query":"c2.attacker.example","dns_qtype":"A","outcome":"timed_out","result":"0 (poll Timeout)","raw":"..."}
+{"schema_version":1,"ts":"2026-12-04T06:00:02.100000Z","source":"syscall_trace","session_id":"1a22ae6fdd5-4d68","command_id":"1a22ae6fdd5-4d68-c0003","pid":205,"process":"curl","exe":"/usr/bin/curl","syscall":"connect","family":"AF_INET","protocol":"tcp","dst_ip":"198.51.100.7","dst_port":443,"outcome":"timed_out","result":"-1 ETIMEDOUT (Connection timed out)","raw":"..."}
+{"schema_version":1,"ts":"2026-12-04T06:00:03.005000Z","source":"syscall_trace","session_id":"1a22ae6fdd5-4d68","command_id":"1a22ae6fdd5-4d68-c0004","pid":211,"process":"nmap","exe":"/usr/bin/nmap","syscall":"socket","family":"AF_PACKET","protocol":"raw","dst_ip":"0.0.0.0","outcome":"denied","result":"-1 EPERM (Operation not permitted)","raw":"..."}
+{"schema_version":1,"ts":"2026-12-04T06:00:05.000000Z","source":"host_firewall","family":"AF_INET","syscall":"iptables_drop","protocol":"icmp","dst_ip":"169.254.169.254","outcome":"denied","result":"BLACKSPIDER_EGRESS_DROP (type=8)","raw":"..."}
+```
+
+#### Verification procedure (proving denied egress, preserved SSH, & telemetry)
 
 ```bash
 # 1. Start the stack and apply host firewall rules
@@ -392,11 +411,24 @@ sudo ./deploy/egress-firewall.sh apply
 # 2. Verify inbound SSH works while all outbound protocols fail inside honeypot
 ./deploy/egress-firewall.sh verify
 
-# 3. Trigger a logged command via SSH and confirm telemetry (no packet leaves)
+# 3. Trigger TCP, DNS lookup, and raw-socket attempts via SSH and verify zero oracle leakage
 ssh deploy@127.0.0.1 -p 2222 'curl -s --connect-timeout 2 http://1.1.1.1/ || true'
+ssh deploy@127.0.0.1 -p 2222 'curl -s --connect-timeout 2 https://c2.attacker.example/ || true'
+ssh deploy@127.0.0.1 -p 2222 'nmap -sS 169.254.169.254 2>&1 || true'
+
+# Confirm attacker cannot read logs/output or find telemetry paths on shell output
+docker exec -u deploy honeypot ls /var/log/sysstat 2>&1 | grep -i "permission denied"
+
+# Inspect blocked packets on host and enriched correlated telemetry on comm-agent
 sudo journalctl -k -g BLACKSPIDER_EGRESS_DROP -n 20
-tail -n 5 agent_output/network_attempts.jsonl
+tail -n 10 agent_output/network_attempts.jsonl
 ```
+
+#### Telemetry & containment limitations
+
+- **Encrypted DNS (DoH / DoT / DoQ / DNSCrypt)**: Outbound connections to DoH/DoT resolvers (ports `443` / `853`) are blocked and recorded with destination IP, port, protocol, process, optional URL host from `execve` args, and `denied`/`timed_out` outcome. However, `strace` cannot decrypt TLS payloads (and blocked TCP `connect()` calls typically fail before any TLS ClientHello is sent), so encrypted DNS query names and `QTYPE`s are not visible without TLS interception.
+- **Raw sockets (`SOCK_RAW` / `AF_PACKET`)**: `CAP_NET_RAW` is dropped inside `honeypot`, so raw socket creation fails with `EPERM` (logged as `protocol: "raw", outcome: "denied"`). In environments where `CAP_NET_RAW` is granted, crafted IP/ICMP frames bypass standard `connect()`/`htons()` parsing and must be observed via host firewall logs (`BLACKSPIDER_EGRESS_DROP:`) rather than userspace syscall decoding alone.
+- **Non-shell-originated traffic**: Connections initiated outside `fake-shell`'s `strace` tree — such as pre-auth `sshd` traffic, `Subsystem sftp`, SSH port forwarding if re-enabled, standalone cron/service daemons not spawned via `fake-shell`, `strace` traces truncated beyond `4 MiB` (`MAX_TRACE_BYTES`), or `strace_unavailable` fallbacks — do not appear in `syscalls.jsonl`. Enabling `BLACKSPIDER_FIREWALL_LOG` on `comm-agent` recovers dropped packet telemetry at the `br-honeynet` bridge boundary without extra container privileges, though host firewall records lack `session_id` / `command_id` correlation.
 
 #### Emergency-stop procedure
 

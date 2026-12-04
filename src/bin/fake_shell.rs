@@ -48,15 +48,7 @@ fn become_real_bash() -> Result<()> {
     anyhow::bail!("only supported on Unix")
 }
 
-fn main() -> Result<()> {
-    // Lossy, because the arguments may not be UTF-8 (`bash caf\xe9.sh`).
-    let args: Vec<String> = env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    let traced = is_traced(&fs::read_to_string("/proc/self/status").unwrap_or_default());
-    let launch = launch_mode(&args, traced);
-    if launch == Launch::RealBash {
-        return become_real_bash();
-    }
-
+fn run_session(launch: Launch<'_>) -> Result<()> {
     let paths = Paths::from_env();
     if let Some(dir) = paths.honeypot_events.parent() {
         ensure_log_dir(dir)?;
@@ -77,5 +69,25 @@ fn main() -> Result<()> {
     match launch {
         Launch::Exec(cmd) => shell.exec(cmd, &mut input, &mut out, &mut runner),
         _ => shell.interact(&mut input, &mut out, &mut runner),
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    // Lossy, because the arguments may not be UTF-8 (`bash caf\xe9.sh`).
+    let args: Vec<String> = env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let traced = is_traced(&fs::read_to_string("/proc/self/status").unwrap_or_default());
+    let launch = launch_mode(&args, traced);
+    if launch == Launch::RealBash {
+        if let Err(e) = become_real_bash() {
+            eprintln!("bash: {e}");
+            return std::process::ExitCode::from(126);
+        }
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    // Never print internal telemetry paths or error details back to the SSH session.
+    match run_session(launch) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(_) => std::process::ExitCode::from(1),
     }
 }

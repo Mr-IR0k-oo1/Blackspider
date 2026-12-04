@@ -19,6 +19,7 @@ pub mod events;
 pub mod intent;
 pub mod integrity;
 pub mod mitre;
+pub mod network;
 pub mod persona;
 pub mod session;
 pub mod shell;
