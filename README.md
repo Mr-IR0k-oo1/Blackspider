@@ -181,6 +181,10 @@ Every path has a default that matches the container layout, and each one can be 
 | `BLACKSPIDER_INTEGRITY_KEY` | `comm-agent` only (never set in `honeypot`) | unset (hash chain only; set for HMAC-SHA256) |
 | `BLACKSPIDER_INTEGRITY_KEY_FILE` | `comm-agent` only (never set in `honeypot`) | unset (alternative path to secret key file, e.g. `/run/secrets/...`) |
 | `BLACKSPIDER_FIREWALL_LOG` | `comm-agent` only (never mounted/set in `honeypot`) | unset (optional `:ro` host `BLACKSPIDER_EGRESS_DROP` log for non-shell/ICMP drops) |
+| `BLACKSPIDER_ANALYST_BIND` | `blackspider analyst` (local host only) | `127.0.0.1:8787` (loopback only unless `--allow-remote`) |
+| `BLACKSPIDER_ANALYST_ALLOW_REMOTE` | `blackspider analyst` | unset (`1` required alongside explicit token to bind non-loopback) |
+| `BLACKSPIDER_ANALYST_TOKEN` / `_TOKEN_FILE` | `blackspider analyst` | ephemeral 256-bit local token if loopback; required (`>= 24` chars) if remote |
+| `BLACKSPIDER_ANALYST_ALLOW_RAW` | `blackspider analyst` | unset (`1` / `--allow-raw-logs` required for `/api/v1/raw/*`) |
 
 Relative paths are resolved against the working directory (`/agent` in the image).
 
@@ -310,6 +314,22 @@ blackspider eval-detections   # outputs JSON precision, recall, FPR, and mean co
   - Commands inside SFTP (`Subsystem sftp`), scripts read via stdin/heredocs (`bash -s`), or subshells spawned via `python3 -c 'pty.spawn(...)'` bypass per-command parsing until shell exit (`TraceEnvelope` captures syscalls, not interactive subshell keystrokes).
   - Traces truncated beyond 4 MiB or suppressed when `strace` is unavailable degrade trace corroboration cleanly (lowering rule confidence instead of fabricating evidence).
   - Pre-auth SSH windows assume clock-ordered `auth.jsonl` records and track up to `2048` active source IPs / sessions in bounded memory.
+
+## Local analyst interface (API schema v1)
+
+For investigating captured sessions without external frameworks or agent network exposure (`comm-agent` stays `network_mode: none`), [`src/analyst.rs`](src/analyst.rs) provides a built-in loopback-first HTTP/JSON + vanilla HTML/JS workbench reading `agent_output/` on the host (or the bundled [`fixtures/analyst_sample/`](fixtures/analyst_sample/) dataset):
+
+```bash
+cargo run --bin blackspider -- analyst --fixture          # bundled correlated fixture
+blackspider analyst --output-dir ./agent_output         # live cleaned telemetry
+```
+
+- **Local-by-default & remote guardrails**: Binds `127.0.0.1:8787` (`DEFAULT_ANALYST_BIND`) and generates a 256-bit ephemeral Bearer token at startup unless `BLACKSPIDER_ANALYST_TOKEN` / `--token-file` is set. Non-loopback binds refuse to start unless **both** `--allow-remote` (`BLACKSPIDER_ANALYST_ALLOW_REMOTE=1`) and an explicit `>= 24`-character Bearer token are configured.
+- **Versioned API (`ANALYST_API_SCHEMA_VERSION = 1`)**:
+  - `GET /`: serves the static vanilla UI ([`src/analyst_ui.html`](src/analyst_ui.html)) with zero telemetry/secrets embedded, DOM `.textContent` XSS-safe rendering, `X-Frame-Options: DENY`, `Cache-Control: no-store`, and strict CSP (`frame-ancestors 'none'`).
+  - `GET /api/v1/schema`, `/api/v1/snapshot`, `/api/v1/detections`, `/api/v1/sessions`, `/api/v1/auth-campaigns`, `/api/v1/source-ips`, `/api/v1/commands`, `/api/v1/network`, `/api/v1/traces/<command_id>`, `/api/v1/export.json`: all require constant-time `Authorization: Bearer <token>` (`401 Unauthorized` otherwise), support severity (`min_severity`, `severity`), `session_id`, `src_ip`, and text filtering, and download versioned filtered JSON snapshots (`blackspider-investigation-v1.json`).
+  - Every `DetectionView` carries `resolved_evidence`, mapping every `supporting_event_ids` entry back to its exact `auth_event`, `command`, `syscall_line` (`clean_syscalls.jsonl#<cid>#L<n>`), or `network_attempt` record.
+- **No unauthenticated raw log exposure**: Raw honeypot logs (`GET /api/v1/raw/{events|syscalls|auth}`) remain disabled (`403 Forbidden`) by default, require both `--allow-raw-logs` (`BLACKSPIDER_ANALYST_ALLOW_RAW=1`) and valid Bearer auth, refuse symlinks, allowlist only `events`/`syscalls`/`auth`, and cap responses at 200 trailing lines.
 
 ## Decoy persona & simulation boundaries
 

@@ -7,6 +7,7 @@
 //! blackspider verify-integrity  verify manifest hash chain / HMAC & output batches
 //! blackspider storage           inspect raw + agent storage usage and retention policy
 //! blackspider eval-detections   evaluate behavioral rule precision, recall, & calibration
+//! blackspider analyst           minimal local analyst HTTP/HTML/JSON UI (loopback + Bearer auth)
 //! ```
 
 use std::fs;
@@ -18,6 +19,7 @@ use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use blackspider::analyst::{AnalystConfig, serve_analyst};
 use blackspider::auth::{AuthCorrelator, AuthEvent, AuthResult, parse_auth_event_line};
 use blackspider::classifier::IntentClassifier;
 use blackspider::cleaner::{
@@ -790,6 +792,56 @@ fn cmd_eval_detections() -> Result<()> {
     Ok(())
 }
 
+fn cmd_analyst(paths: &Paths) -> Result<()> {
+    let default_out = if std::env::var_os("BLACKSPIDER_OUTPUT_DIR").is_none()
+        && Path::new("agent_output").is_dir()
+    {
+        PathBuf::from("agent_output")
+    } else {
+        paths.output_dir.clone()
+    };
+    let raw_dir = paths
+        .honeypot_events
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+    let mut cfg = AnalystConfig::from_env(default_out, raw_dir)?;
+
+    let mut args = std::env::args().skip(2);
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--fixture" => cfg.use_fixture = true,
+            "--allow-remote" => cfg.allow_remote = true,
+            "--allow-raw-logs" => cfg.allow_raw_logs = true,
+            "--bind" => {
+                let val = args.next().context("--bind requires <ip:port>")?;
+                cfg.bind = val.parse().with_context(|| format!("invalid --bind {val:?}"))?;
+            }
+            "--output-dir" => {
+                let val = args.next().context("--output-dir requires <path>")?;
+                cfg.output_dir = PathBuf::from(val);
+            }
+            "--token-file" => {
+                let val = args.next().context("--token-file requires <path>")?;
+                let tok = fs::read_to_string(&val)
+                    .with_context(|| format!("reading --token-file {val:?}"))?
+                    .trim()
+                    .to_owned();
+                if tok.is_empty() {
+                    bail!("--token-file {val:?} is empty");
+                }
+                cfg.token = tok;
+                cfg.token_was_explicit = true;
+            }
+            other => bail!(
+                "unknown analyst flag {other:?}; expected --fixture, --bind <ip:port>, --allow-remote, --allow-raw-logs, --output-dir <path>, or --token-file <path>"
+            ),
+        }
+    }
+
+    serve_analyst(&cfg)
+}
+
 fn main() -> Result<()> {
     let cmd = std::env::args().nth(1);
     let paths = Paths::from_env();
@@ -800,8 +852,9 @@ fn main() -> Result<()> {
         Some("verify-integrity") => cmd_verify_integrity(&paths),
         Some("storage") => cmd_storage(&paths),
         Some("eval-detections") => cmd_eval_detections(),
+        Some("analyst") => cmd_analyst(&paths),
         Some(other) => bail!(
-            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, storage, or eval-detections"
+            "unknown command {other:?}; expected run, cleaner, intent, verify-integrity, storage, eval-detections, or analyst"
         ),
     }
 }

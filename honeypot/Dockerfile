@@ -7,6 +7,8 @@ RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
+COPY data ./data
+COPY fixtures ./fixtures
 RUN cargo build --release --locked --no-default-features --bin fake-shell --bin auth-logger
 
 FROM ubuntu:22.04

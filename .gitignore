@@ -61,6 +61,7 @@ honeypot/logs/
 # Intent pipeline JSONL outputs
 intent_output_log.jsonl
 intent_full_output.jsonl
+!/fixtures/**
 
 # ---------------- ML binaries / large assets -----------------
 # Runtime assets copied into the comm-agent image from assets/

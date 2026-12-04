@@ -3,3 +3,5 @@
 !Cargo.toml
 !Cargo.lock
 !src/
+!data/
+!fixtures/

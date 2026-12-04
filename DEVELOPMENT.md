@@ -67,6 +67,7 @@ docker compose -f docker-compose.research.yml up --build -d
 ```bash
 cargo test                              # unit + Compose/Dockerfile config tests
 cargo clippy --all-targets              # lints
+cargo run --bin blackspider -- analyst --fixture  # launch local analyst UI against fixtures/analyst_sample
 docker compose up --build -d            # rebuild and restart (local 127.0.0.1 profile)
 docker compose logs -f comm-agent       # cleaner and intent listener output
 docker compose logs -f honeypot         # sshd and shell activity
@@ -132,7 +133,8 @@ agent_output/storage_status.json
      - `docker compose exec comm-agent /usr/local/bin/blackspider verify-integrity` (expect `"status": "ok"`).
    - Restart `comm-agent` (`docker compose restart comm-agent`) and confirm it resumes cleanly from atomic `.state/*.offset` files without duplicating `clean_commands.log` or `command_telemetry.jsonl`.
    - Optionally smoke-test rotation with small limits (`BLACKSPIDER_MAX_FILE_BYTES=2048 BLACKSPIDER_MAX_ROTATED_FILES=2`) across multiple SSH commands, verify rotated raw files have mode `0640` (`root:telemetry`) while `events.jsonl` stays `0662`, and confirm `blackspider verify-integrity` still returns `"status": "ok"`.
-10. **Cleanup**: Run `docker compose down -v` (and `sudo ./deploy/egress-firewall.sh remove` if testing temporarily).
+10. **Local analyst interface**: Launch `blackspider analyst --output-dir ./agent_output` (or `--fixture`), verify unauthenticated requests to `/api/v1/snapshot` and `/api/v1/raw/events` return `401 Unauthorized`, and verify `/api/v1/export.json?min_severity=high` with the printed Bearer token returns filtered detections with resolved `supporting_event_ids`.
+11. **Cleanup**: Run `docker compose down -v` (and `sudo ./deploy/egress-firewall.sh remove` if testing temporarily).
 
 ---
 

@@ -7,6 +7,8 @@
 //!
 //! Modules that need the ML stack are behind the `agent` feature.
 
+#[cfg(feature = "agent")]
+pub mod analyst;
 pub mod auth;
 pub mod classifier;
 pub mod cleaner;
