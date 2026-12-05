@@ -37,14 +37,16 @@ run_sudo() {
 
 ensure_env_file() {
     if [[ ! -f "$ROOT_DIR/.env" ]]; then
-        local gen_pw
+        local gen_pw gen_key
         gen_pw="$(openssl rand -base64 18 2>/dev/null || head -c 24 /dev/urandom | base64)"
+        gen_key="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
         {
             printf 'DECOY_SSH_PASSWORD=%s\n' "$gen_pw"
+            printf 'BLACKSPIDER_INTEGRITY_KEY=%s\n' "$gen_key"
             printf 'BLACKSPIDER_LIMIT_POLICY=rotate_and_prune\n'
         } > "$ROOT_DIR/.env"
         chmod 600 "$ROOT_DIR/.env"
-        echo "[setup] Created .env with generated DECOY_SSH_PASSWORD"
+        echo "[setup] Created .env with generated DECOY_SSH_PASSWORD and BLACKSPIDER_INTEGRITY_KEY"
     fi
 
     # Load .env safely for this script
